@@ -231,7 +231,7 @@ def needed_units(script_texts: list[str], menu_texts: list[str] | None = None,
         return word_pairs(word, compact_caps_runs)
 
     def collect_spacing(text: str, target: collections.Counter,
-                        hyphen_target: collections.Counter | None = None) -> None:
+                        boundary_target: collections.Counter | None = None) -> None:
         target.update(
             " " + match.group(1)
             for match in SPACE_LETTER_RE.finditer(text)
@@ -244,17 +244,17 @@ def needed_units(script_texts: list[str], menu_texts: list[str] | None = None,
             match.group(1) + " "
             for match in PUNCT_SPACE_RE.finditer(text)
         )
-        target.update(
+        (boundary_target if boundary_target is not None else target).update(
             match.group(1) + ":"
             for match in LETTER_COLON_RE.finditer(text)
         )
         for match in HYPHENATED_WORD_RE.finditer(text):
-            (hyphen_target if hyphen_target is not None
+            (boundary_target if boundary_target is not None
              else target).update(hyphen_boundary_pairs(
                  match.group(0), spare_slots))
         if not spare_slots:
             return
-        (hyphen_target if hyphen_target is not None else target).update(
+        (boundary_target if boundary_target is not None else target).update(
             match.group(1) + match.group(2)
             for match in SENTENCE_TAIL_RE.finditer(text))
         target.update(" " + match.group(1)
@@ -263,13 +263,14 @@ def needed_units(script_texts: list[str], menu_texts: list[str] | None = None,
     # A missing boundary pair leaves a mid-word hole ("Наконец ‑то"), the
     # same artifact continuity pairs exist to prevent, so dialog hyphen
     # pairs rank with continuity instead of the cosmetic spacing tier. A
-    # word's closing mark detaches the same way, so it goes there too.
-    script_hyphens: collections.Counter = collections.Counter()
+    # mark that closes a word - a full stop, a comma, a colon - detaches
+    # the same way, so those go there too.
+    script_boundaries: collections.Counter = collections.Counter()
     for t in script_texts:
         for ch in t:
             if ch.islower() or ch in SINGLE_PUNCTUATION:
                 singles.add(ch)
-        collect_spacing(t, spacing_pairs, script_hyphens)
+        collect_spacing(t, spacing_pairs, script_boundaries)
     for t in menu_texts:
         for ch in t:
             if ch.islower() or ch in SINGLE_PUNCTUATION:
@@ -302,7 +303,7 @@ def needed_units(script_texts: list[str], menu_texts: list[str] | None = None,
             del continuity[p]
     # Boost so even a once-used boundary outranks rare in-word pairs: a
     # split like "кое ‑как" reads worse than one thin letter elsewhere.
-    for p, c in script_hyphens.items():
+    for p, c in script_boundaries.items():
         continuity[p] += c + 4
     return singles, menu_pairs, spacing_pairs, continuity, script_pairs
 
