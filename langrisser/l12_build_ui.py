@@ -111,8 +111,32 @@ def write_glyph(pixels: bytearray, width: int, code: int, glyph: Image.Image) ->
                 pixels[(gy + y) * width + gx + tile * 8 + x] = src[ox + x, oy + y]
 
 
+ASCENDING_RUN = 6      # a run this long of rising codes is a table, not text
+
+
+def listed_codes(data: bytes) -> set[int]:
+    """Codes an ascending run in the executable names.
+
+    Those runs are not strings - they climb through the alphabet with
+    repeats - and what reads them has not been established, so a code one
+    of them names is spent only after every other code is gone.
+    """
+    out: set[int] = set()
+    run: list[int] = []
+    for byte in data:
+        if run and byte >= run[-1] and byte - run[-1] <= 2 and byte <= 165:
+            run.append(byte)
+            continue
+        if len(run) >= ASCENDING_RUN:
+            out.update(run)
+        run = [byte] if byte <= 165 else []
+    if len(run) >= ASCENDING_RUN:
+        out.update(run)
+    return out
+
+
 def plan_codes(pack: dict[str, str], charmap: dict[int, str],
-               strings) -> tuple[dict[str, int], list[str]]:
+               strings, data: bytes) -> tuple[dict[str, int], list[str]]:
     """Assign a character code to every cell of Russian the pack asks for."""
     wanted: list[str] = []
     values = [pack.get(decode(s.codes, charmap)) for s in strings]
@@ -124,18 +148,29 @@ def plan_codes(pack: dict[str, str], charmap: dict[int, str],
             if cell.strip() and cell not in wanted:
                 wanted.append(cell)
 
-    # Only codes the font leaves blank are used. Reusing a drawn glyph needs
-    # proof that nothing writes its code, and there is none to be had: the
-    # pre-battle menu names its characters from a table read with a stride,
-    # which no scan for strings finds, so a "free" kanji turned up on screen
-    # as half a Russian word. A blank cell cannot be in use - drawing it
-    # would show nothing - so blanks are the only safe pool.
-    free = [c for c in range(max(FONT_ASSETS) + CODES_PER_ASSET)
-            if c not in charmap and c != SPACE_CODE]
+    # Blank cells first: nothing can be drawing a blank. Then codes whose
+    # every user this pack translates - the glyph stops being needed the
+    # moment the last string that named it is Russian, which is why this is
+    # done in one pass rather than a string at a time.
+    #
+    # Latin and digits are never reused: code that formats a number writes
+    # them and no scan for strings sees that. Codes an ascending run in the
+    # executable names go last, because what reads those runs is not known.
+    highest = max(FONT_ASSETS) + CODES_PER_ASSET
+    blank = [c for c in range(highest) if c not in charmap and c != SPACE_CODE]
+    kept = {c for s in strings if decode(s.codes, charmap) not in pack
+            for c in s.codes}
+    kept.update(c for c, ch in charmap.items() if ch.isascii())
+    kept.add(SPACE_CODE)
+    listed = listed_codes(data)
+    released = [c for c in sorted(charmap) if c not in kept and c not in listed]
+    risky = [c for c in sorted(charmap) if c not in kept and c in listed]
+    free = blank + released + risky
     if len(wanted) > len(free):
         raise SystemExit(
-            f"{len(wanted)} cells need a character code and the font has "
-            f"{len(free)} blank ones; shorten or drop strings in ui_strings.tsv")
+            f"{len(wanted)} cells need a character code; {len(blank)} are blank, "
+            f"{len(released)} are released by this pack and {len(risky)} are "
+            f"named by an ascending run - {len(free)} in all")
     return {cell: free[i] for i, cell in enumerate(wanted)}, wanted
 
 
@@ -160,8 +195,8 @@ def main() -> None:
         print(f"{game.code}: no UI strings translated")
         pack = {}
 
-    assignment, wanted = plan_codes(pack, charmap, strings)
     data, t_addr, _ = load_exe(exe_path)
+    assignment, wanted = plan_codes(pack, charmap, strings, data)
     out = bytearray(data)
     written = 0
     for source in strings:
