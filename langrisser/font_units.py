@@ -33,13 +33,33 @@ LETTER_COLON_RE = re.compile(r"([^\W_]):", re.UNICODE)
 # cell early. `SENTENCE_TAIL_RE` asks for the pair that closes both — a letter
 # or another mark, then the mark — and `SPACE_DASH_RE` for the dash's leading
 # space, which is not a word character and so is missed by `SPACE_LETTER_RE`.
-SENTENCE_TAIL_MARKS = "!?…"
+# The full stop and the comma end a word the same way. Left out, each takes
+# a whole cell for a speck of ink and the word before it reads as if it had
+# a space in front of the mark.
+SENTENCE_TAIL_MARKS = "!?….,"
 SENTENCE_TAIL_RE = re.compile(
     rf"([^\W_]|[{SENTENCE_TAIL_MARKS}])([{SENTENCE_TAIL_MARKS}])", re.UNICODE)
 SPACE_DASH_RE = re.compile(r" (—)")
 SINGLE_PUNCTUATION = "'.,…()"
 PAIR_PUNCTUATION = "'.,"
 PUNCT_PAIRS = ("！？", "？！", " -")
+
+
+def ranked_pairs(menu_pairs, continuity, script_pairs, spacing_pairs) -> list[str]:
+    """The order slots are handed out in, most valuable first.
+
+    Word integrity outranks spacing cosmetics: a missing word pair is a hole
+    inside a word, while a missing letter-space pair only makes that letter
+    half a cell wider. Menu labels come first because a menu's width is fixed.
+    """
+    order: list[str] = []
+    seen: set[str] = set()
+    for group in (menu_pairs, continuity, script_pairs, spacing_pairs):
+        for pair, _count in group.most_common():
+            if pair not in seen:
+                seen.add(pair)
+                order.append(pair)
+    return order
 
 
 def is_pair_tail(ch: str) -> bool:
@@ -234,14 +254,16 @@ def needed_units(script_texts: list[str], menu_texts: list[str] | None = None,
                  match.group(0), spare_slots))
         if not spare_slots:
             return
-        target.update(match.group(1) + match.group(2)
-                      for match in SENTENCE_TAIL_RE.finditer(text))
+        (hyphen_target if hyphen_target is not None else target).update(
+            match.group(1) + match.group(2)
+            for match in SENTENCE_TAIL_RE.finditer(text))
         target.update(" " + match.group(1)
                       for match in SPACE_DASH_RE.finditer(text))
 
     # A missing boundary pair leaves a mid-word hole ("Наконец ‑то"), the
     # same artifact continuity pairs exist to prevent, so dialog hyphen
-    # pairs rank with continuity instead of the cosmetic spacing tier.
+    # pairs rank with continuity instead of the cosmetic spacing tier. A
+    # word's closing mark detaches the same way, so it goes there too.
     script_hyphens: collections.Counter = collections.Counter()
     for t in script_texts:
         for ch in t:

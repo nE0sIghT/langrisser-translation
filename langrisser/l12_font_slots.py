@@ -34,7 +34,7 @@ import csv
 import re
 from pathlib import Path
 
-from langrisser.font_units import needed_units, tile_text
+from langrisser.font_units import needed_units, ranked_pairs, tile_text
 from langrisser.build_font import pick_fonts, render_tile
 from langrisser.game import add_game_args, game_from_args, load_game
 from langrisser.l12_scen import (BANK_BASE, BANK_FIRST, BANK_WIDTH, CONTROLS,
@@ -251,9 +251,7 @@ def main() -> None:
         # shout — and pair like anything else, so the pairs have to exist.
         compact_caps_runs=True,
     )
-    ranked: list[str] = []
-    for group in (menu_pairs, continuity, spacing_pairs, script_pairs):
-        ranked.extend(p for p, _ in group.most_common())
+    ranked = ranked_pairs(menu_pairs, continuity, script_pairs, spacing_pairs)
     seen: set[str] = set()
     fullwidth = set(lang.fullwidth_units)
     want_pairs = [p for p in ranked

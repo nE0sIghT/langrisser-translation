@@ -16,6 +16,7 @@ import struct
 from pathlib import Path
 
 from langrisser.font_units import (PUNCT_PAIRS, SINGLE_PUNCTUATION, continuity_pairs,
+                                  ranked_pairs,
                                    hyphen_boundary_pairs, is_pair_tail, needed_units,
                                    word_pairs)
 from langrisser.offsetgroups import is_system_key
@@ -260,16 +261,9 @@ def main() -> None:
     )
     must = [c for c in sorted(singles) if c not in existing]
     must += [p for p, _ in menu_pairs.most_common() if p not in existing]
-    # Word integrity outranks spacing cosmetics: a missing word pair is a
-    # visible hole inside a word, while a missing spacing pair only makes
-    # a letter+space half a cell wider. So dialog word pairs (continuity,
-    # then remaining word pairs) take slots before letter+space pairs.
-    optional = [p for p, _ in continuity.most_common()
-                if p not in existing and p not in must]
-    optional += [p for p, _ in script_pairs.most_common()
-                 if p not in existing and p not in must and p not in optional]
-    optional += [p for p, _ in spacing_pairs.most_common()
-                 if p not in existing and p not in must and p not in optional]
+    optional = [p for p in ranked_pairs(
+        collections.Counter(), continuity, script_pairs, spacing_pairs)
+        if p not in existing and p not in must]
 
     # A pair tile only exists if both halves fit the five-pixel half-cell
     # (or have a compact form). Probe the actual renderer so glyphs it
