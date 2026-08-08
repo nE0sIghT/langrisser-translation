@@ -94,6 +94,8 @@ def main() -> None:
     ap.add_argument("--skip-ui", action="store_true",
                     help="Diagnostic build: keep the original EXE/tile font, "
                          "but retain script, FONT.DAT, and translated bitmap assets.")
+    ap.add_argument("--skip-img", action="store_true",
+                    help="Diagnostic build: keep IMG.DAT byte-identical.")
     args = ap.parse_args()
 
     release = release_from_args(args, platform="ps1")
@@ -165,9 +167,12 @@ def main() -> None:
         # Screens that are painted rather than typeset. Each game's archive is
         # its own, so this runs per game against that game's pack.
         out_img = build / f"IMG.{game}.{lang.suffix}.DAT"
-        run("-m", "langrisser.l12_build_img",
-            "--lang", args.lang, "--game", game,
-            "--out-img-dat", out_img)
+        if args.skip_img:
+            out_img = Path("work", game, "extracted", "IMG.DAT")
+        else:
+            run("-m", "langrisser.l12_build_img",
+                "--lang", args.lang, "--game", game,
+                "--out-img-dat", out_img)
         # Screens the engine typesets from its own tile font. The archive is
         # threaded through, because the font lives in it and the pack's own
         # redraws have already been applied to that copy.
