@@ -256,9 +256,14 @@ def main() -> None:
         payloads[asset] = imgdat.lz_compress(
             imgdat.lz_replace_pixels(expanded, imgdat.lz_bitmap_pixels(
                 image, width, height)))
-    rebuilt = imgdat.rebuild_img_within(archive, payloads, len(archive))
-    if len(rebuilt) > len(archive):
-        raise SystemExit("redrawn font does not fit the archive")
+    rebuilt = imgdat.patch_img_in_place(archive, payloads)
+    if rebuilt is None:
+        sizes = ", ".join(
+            f"#{asset}={len(payload)}"
+            for asset, payload in sorted(payloads.items()))
+        raise SystemExit(
+            "redrawn tile-font assets do not fit their original IMG entries "
+            f"({sizes}); relocating unrelated assets is forbidden")
 
     class_report = None
     if lang.class_names.is_file():

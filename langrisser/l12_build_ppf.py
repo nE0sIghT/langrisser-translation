@@ -91,6 +91,9 @@ def main() -> None:
                     help="Override the selected --game's SCEN directory. The "
                          "other game on the disc keeps its language pack; useful "
                          "for throwaway builds that must not touch tracked text.")
+    ap.add_argument("--skip-ui", action="store_true",
+                    help="Diagnostic build: keep the original EXE/tile font, "
+                         "but retain script, FONT.DAT, and translated bitmap assets.")
     args = ap.parse_args()
 
     release = release_from_args(args, platform="ps1")
@@ -173,11 +176,16 @@ def main() -> None:
         out_exe = build / f"{Path(exe_path).stem}.{lang.suffix}.EXE"
         out_ui = build / f"IMG.{game}.{lang.suffix}.ui.DAT"
         ui_report = build / f"ui.{game}.{lang.suffix}.json"
-        run("-m", "langrisser.l12_build_ui",
-            "--lang", args.lang, "--game", game, "--release", release.code,
-            "--exe", src_exe, "--img-dat", out_img,
-            "--out-exe", out_exe, "--out-img-dat", out_ui,
-            "--report", ui_report)
+        if args.skip_ui:
+            out_ui = out_img
+            ui_data = {"game": game, "skipped": True}
+        else:
+            run("-m", "langrisser.l12_build_ui",
+                "--lang", args.lang, "--game", game, "--release", release.code,
+                "--exe", src_exe, "--img-dat", out_img,
+                "--out-exe", out_exe, "--out-img-dat", out_ui,
+                "--report", ui_report)
+            ui_data = json.loads(ui_report.read_text(encoding="utf-8"))
         source_img = Path("work", game, "extracted", "IMG.DAT").read_bytes()
         source_exe = src_exe.read_bytes()
         manifest = {
@@ -185,15 +193,19 @@ def main() -> None:
             "img": img_change_manifest(source_img, out_ui.read_bytes()),
             "exe": {
                 "size_before": len(source_exe),
-                "size_after": out_exe.stat().st_size,
-                "changed_spans": changed_spans(source_exe, out_exe.read_bytes()),
+                "size_after": (len(source_exe) if args.skip_ui
+                               else out_exe.stat().st_size),
+                "changed_spans": ([] if args.skip_ui else
+                                  changed_spans(source_exe,
+                                                out_exe.read_bytes())),
             },
-            "ui": json.loads(ui_report.read_text(encoding="utf-8")),
+            "ui": ui_data,
         }
         (build / f"changes.{game}.{lang.suffix}.json").write_text(
             json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         injections[release.media_path("IMG.DAT", game)] = out_ui
-        injections[exe_path] = out_exe
+        if not args.skip_ui:
+            injections[exe_path] = out_exe
 
     work_bin = Path(args.work_bin) if args.work_bin else build / f"{release.code}.{lang.suffix}.bin"
     written = writer_for(release).write(orig_bin, work_bin, injections)
