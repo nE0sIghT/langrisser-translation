@@ -1,0 +1,34 @@
+{
+  "games": {
+    "l1": {
+      "class_pointer_table": "0x6ACCC",
+      "class_pointer_count": 255,
+      "class_string_regions": [
+        ["0x6AB28", "0x6ACCA"],
+        ["0x6EDD8", "0x6F0C2"]
+      ],
+      "class_decoders": [
+        ["0x800455C4", "0x800455C8"],
+        ["0x800556DC", "0x800556E0"]
+      ],
+      "small_font_asset": 0,
+      "small_font_first_free": "0xAE",
+      "small_font_last_free": "0xFF"
+    },
+    "l2": {
+      "class_pointer_table": "0x6B128",
+      "class_pointer_count": 255,
+      "class_string_regions": [
+        ["0x6AF78", "0x6B126"],
+        ["0x6F378", "0x6F63C"]
+      ],
+      "class_decoders": [
+        ["0x80043E08", "0x80043E0C"],
+        ["0x800540C4", "0x800540C8"]
+      ],
+      "small_font_asset": 0,
+      "small_font_first_free": "0xAE",
+      "small_font_last_free": "0xFF"
+    }
+  }
+}

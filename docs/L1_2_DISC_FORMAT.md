@@ -323,16 +323,43 @@ that variant.
 Two pools sit outside it, though, and neither is reachable through the pack
 files.
 
-**Half-width katakana in the executables.** `LANG1.EXE` and `LANG2.EXE` carry
-their own string tables in JIS X 0201 half-width katakana, twelve bytes to an
-entry, NUL-padded. In `LANG1.EXE` the run at `0x6ab34`–`0x6accc` is the class
-roster — `ｸﾞﾗﾃﾞｨｴｰﾀｰ`, `ｼﾙﾊﾞｰﾅｲﾄ`, `ﾃﾞｰﾓﾝﾛｰﾄﾞ` — and a second at `0x6b0c8`
-starts `ﾃｲｺｸｼｷｶﾝ` (帝国指揮官). `LANG2.EXE` has the same tables around
-`0x6aec0`. These names also exist in `SCEN.DAT` part 3 as fullwidth text, so
-which copy a given screen reads has to be established before either is
-translated. An `.EXE` string costs no plane slot at all — it is drawn from a
-separate small font — so if a screen reads this copy, translating it is free of
-the pair-slot pressure that governs everything in `SCEN.DAT`.
+**Half-width class names in the executables.** `LANG1.EXE` and `LANG2.EXE`
+carry a 255-entry table of 32-bit pointers to pooled, NUL-terminated JIS X
+0201 strings. The records are variable length, not twelve-byte fixed fields.
+The release-specific offsets and the regions occupied by the pools are stored
+in `data/releases/l1-2-ps1-jp/l12_exe_layout.json`:
+
+| | Pointer table | String regions |
+| --- | ---: | --- |
+| L1 | `0x6ACCC` | `0x6AB28..0x6ACCA`, `0x6EDD8..0x6F0C2` |
+| L2 | `0x6B128` | `0x6AF78..0x6B126`, `0x6F378..0x6F63C` |
+
+Index 0 is blank. Indices 1–254 correspond in order to SCEN shared-part-3
+records 222–475, but the class card does not read those SCEN strings. L1 calls
+the pointer renderer at `0x80055610` (small-glyph draw `0x800554BC`); L2 uses
+`0x80053FF8` and `0x80053EA4`. A second card/menu path has the equivalent
+renderers at L1 `0x800454C4` and L2 `0x80043D08`. All four consume the EXE
+pointer table.
+
+The small font is IMG asset #0, a 128x128 grid of 256 8x8 glyphs. Slots
+`0xAE..0xFF` are blank in both games. Russian class strings use a private
+single-byte alphabet: the class-only decoder maps bytes `0x01..0x34` (except
+the native-space byte `0x20`) to those free slots. Visually identical Cyrillic
+forms reuse the existing Latin glyphs; this keeps asset #0 within its original
+compressed allocation. The strings are deduplicated and packed back into the
+two original regions, then all 255 pointers are rebuilt. No EXE or IMG file
+grows and no IMG directory entry moves.
+
+Full terms come from each game's `names.csv`; only <=12-cell card abbreviations
+live in `class_names.tsv`. Class identity and English fan-canon naming were
+cross-checked against the Saturn/PlayStation class charts at
+<https://www.langrisser.wiki/wiki/Langrisser_I_Class_Charts>,
+<https://www.langrisser.wiki/wiki/Langrisser_II_Class_Charts>, and the Fandom
+class list at
+<https://langrisser.fandom.com/wiki/Langrisser_I_%26_II_%28Remake%29_Classes>.
+Where a term is already shared with another translated game, the existing
+Russian project term takes precedence; an external disagreement must be
+resolved explicitly rather than silently changing that term.
 
 **Screens the engine typesets itself.** The title menu, the load screen, the
 world-map header `シナリオ　１`, the status bar `SCENARIO 1 TURN 0`, the

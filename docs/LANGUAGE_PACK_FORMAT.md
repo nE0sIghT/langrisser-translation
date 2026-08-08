@@ -25,6 +25,7 @@ data/games/<game>/lang/<code>/
   system_layout.json
   title_credits.json
   names.csv
+  class_names.tsv
   glossary.csv
   name_entry_grid.json
   manual_record_overrides.json
@@ -105,6 +106,9 @@ Fields currently consumed by the tools:
 | `review_status` | Relative path to record-level translation review CSV. |
 | `font` | Font path for rendering target glyph slots, relative to the language root. |
 | `font_size` | TTF render size for font-slot rendering. |
+| `small_font` | Optional font for a release's separate compact UI/class atlas. |
+| `small_font_size` | Render size for `small_font`. |
+| `class_names` | Optional JP-to-target display overrides for compact class cards; full canonical terms remain in `names.csv`. |
 | `caps_font` | Optional separate font for single uppercase glyphs in all-caps runs. |
 | `caps_font_size` | Render size for `caps_font`. |
 | `single_chars` | Characters that must receive glyph slots even before script text uses them; this includes target-specific punctuation not present in the native map. |

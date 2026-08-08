@@ -172,10 +172,12 @@ def main() -> None:
         src_exe = Path("work", game, "extracted", Path(exe_path).name)
         out_exe = build / f"{Path(exe_path).stem}.{lang.suffix}.EXE"
         out_ui = build / f"IMG.{game}.{lang.suffix}.ui.DAT"
+        ui_report = build / f"ui.{game}.{lang.suffix}.json"
         run("-m", "langrisser.l12_build_ui",
-            "--lang", args.lang, "--game", game,
+            "--lang", args.lang, "--game", game, "--release", release.code,
             "--exe", src_exe, "--img-dat", out_img,
-            "--out-exe", out_exe, "--out-img-dat", out_ui)
+            "--out-exe", out_exe, "--out-img-dat", out_ui,
+            "--report", ui_report)
         source_img = Path("work", game, "extracted", "IMG.DAT").read_bytes()
         source_exe = src_exe.read_bytes()
         manifest = {
@@ -186,6 +188,7 @@ def main() -> None:
                 "size_after": out_exe.stat().st_size,
                 "changed_spans": changed_spans(source_exe, out_exe.read_bytes()),
             },
+            "ui": json.loads(ui_report.read_text(encoding="utf-8")),
         }
         (build / f"changes.{game}.{lang.suffix}.json").write_text(
             json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

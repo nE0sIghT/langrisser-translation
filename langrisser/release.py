@@ -136,6 +136,11 @@ class ReleasePack:
         return Path("work", "build", self.code)
 
     @property
+    def l12_exe_layout(self) -> Path | None:
+        """Release-specific L1/L2 executable string and renderer layout."""
+        return _path(self.root, self._data.get("l12_exe_layout"))
+
+    @property
     def system_groups(self) -> list[int]:
         """File offset of each SYSTEM text group's offset table, in scan order.
 

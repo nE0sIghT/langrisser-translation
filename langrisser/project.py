@@ -195,6 +195,19 @@ class LanguagePack:
         return int(self._data.get("font_size") or 10)
 
     @property
+    def small_font(self) -> Path | None:
+        return _path(self.root, self._data.get("small_font"))
+
+    @property
+    def small_font_size(self) -> int:
+        return int(self._data.get("small_font_size") or 8)
+
+    @property
+    def class_names(self) -> Path:
+        return _path(self.root, str(self._data.get("class_names")
+                                    or "class_names.tsv"))  # type: ignore[return-value]
+
+    @property
     def scenario_clear(self) -> str:
         return self.asset_text("scenario_clear")
 

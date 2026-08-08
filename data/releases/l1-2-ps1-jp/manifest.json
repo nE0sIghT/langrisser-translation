@@ -14,6 +14,7 @@
     "boot": { "l1": "/LANG1.EXE", "l2": "/LANG2.EXE" }
   },
   "max_font_slot": 1535,
+  "l12_exe_layout": "l12_exe_layout.json",
   "_max_font_slot_comment": "FONT.DAT is a whole file of exactly 1536 slots, so nothing follows the plane to overrun.",
   "verify": [
     {

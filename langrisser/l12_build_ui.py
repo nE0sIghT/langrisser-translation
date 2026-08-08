@@ -17,15 +17,18 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 from langrisser import imgdat
 from langrisser.game import add_game_args, game_from_args
+from langrisser.l12_classes import patch_classes
 from langrisser.l12_uistrings import (SPACE_CODE, decode, harvest,
                                       load_exe, load_ui_charmap)
 from langrisser.project import add_language_args, language_from_args
+from langrisser.release import add_release_args, release_from_args
 
 # Which IMG.DAT asset holds which block of character codes.
 FONT_ASSETS = {0: 37, 64: 38, 128: 63}
@@ -184,14 +187,17 @@ def main() -> None:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     add_language_args(ap)
     add_game_args(ap, default="l1")
+    add_release_args(ap, default="l1-2-ps1-jp")
     ap.add_argument("--exe", required=True)
     ap.add_argument("--img-dat", default=None)
     ap.add_argument("--out-exe", required=True)
     ap.add_argument("--out-img-dat", required=True)
+    ap.add_argument("--report", default=None)
     args = ap.parse_args()
 
     game = game_from_args(args)
     lang = language_from_args(args)
+    release = release_from_args(args, platform="ps1")
     charmap = load_ui_charmap()
     pack = read_pack(lang.root / "ui_strings.tsv")
     exe_path = Path(args.exe)
@@ -254,8 +260,27 @@ def main() -> None:
     if len(rebuilt) > len(archive):
         raise SystemExit("redrawn font does not fit the archive")
 
+    class_report = None
+    if lang.class_names.is_file():
+        patched_exe, rebuilt, class_report = patch_classes(
+            bytes(out), rebuilt, release, game.code, lang)
+        out = bytearray(patched_exe)
+
     Path(args.out_exe).write_bytes(bytes(out))
     Path(args.out_img_dat).write_bytes(rebuilt)
+    if args.report:
+        report = {
+            "game": game.code,
+            "large_ui": {
+                "translated_strings": written,
+                "allocated_characters": len(wanted),
+                "font_assets": sorted(payloads),
+            },
+            "classes": class_report,
+        }
+        Path(args.report).write_text(
+            json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8")
     print(f"{game.code}: {written} UI strings, {len(wanted)} new characters "
           f"in {len(payloads)} font assets")
 
