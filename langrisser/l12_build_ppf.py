@@ -17,10 +17,12 @@ inserter keeps the container's length and the injector refuses to grow a file.
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 from pathlib import Path
 
+from langrisser import imgdat
 from langrisser.game import add_game_args, game_from_args, load_game
 from langrisser.l12_scen import SLOT_TABLE
 from langrisser.media import writer_for
@@ -32,6 +34,47 @@ from langrisser.release import add_release_args, release_from_args
 
 def run(*cmd: object) -> None:
     subprocess.run([sys.executable, *(str(c) for c in cmd)], check=True)
+
+
+def changed_spans(before: bytes, after: bytes) -> list[dict[str, int]]:
+    """Contiguous byte ranges changed between equal-size executable images."""
+    if len(before) != len(after):
+        raise ValueError(f"cannot diff unequal files: {len(before)} != {len(after)}")
+    spans: list[dict[str, int]] = []
+    start = None
+    for pos, (old, new) in enumerate(zip(before, after)):
+        if old != new and start is None:
+            start = pos
+        elif old == new and start is not None:
+            spans.append({"start": start, "end": pos, "bytes": pos - start})
+            start = None
+    if start is not None:
+        spans.append({"start": start, "end": len(before), "bytes": len(before) - start})
+    return spans
+
+
+def img_change_manifest(before: bytes, after: bytes) -> dict[str, object]:
+    """Describe payload and directory changes in an IMG.DAT build product."""
+    old_entries = imgdat.parse_toc(before)
+    new_entries = imgdat.parse_toc(after)
+    if len(old_entries) != len(new_entries):
+        raise ValueError("IMG.DAT entry count changed")
+    changed = []
+    relocated = []
+    for old, new in zip(old_entries, new_entries):
+        old_payload = before[old.offset : old.end]
+        new_payload = after[new.offset : new.end]
+        if old_payload != new_payload:
+            changed.append(old.index)
+        if (old.offset, old.end) != (new.offset, new.end):
+            relocated.append(old.index)
+    return {
+        "size_before": len(before),
+        "size_after": len(after),
+        "changed_assets": changed,
+        "relocated_assets": relocated,
+        "directory_changed": before[:old_entries[0].offset] != after[:new_entries[0].offset],
+    }
 
 
 def main() -> None:
@@ -133,6 +176,19 @@ def main() -> None:
             "--lang", args.lang, "--game", game,
             "--exe", src_exe, "--img-dat", out_img,
             "--out-exe", out_exe, "--out-img-dat", out_ui)
+        source_img = Path("work", game, "extracted", "IMG.DAT").read_bytes()
+        source_exe = src_exe.read_bytes()
+        manifest = {
+            "game": game,
+            "img": img_change_manifest(source_img, out_ui.read_bytes()),
+            "exe": {
+                "size_before": len(source_exe),
+                "size_after": out_exe.stat().st_size,
+                "changed_spans": changed_spans(source_exe, out_exe.read_bytes()),
+            },
+        }
+        (build / f"changes.{game}.{lang.suffix}.json").write_text(
+            json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         injections[release.media_path("IMG.DAT", game)] = out_ui
         injections[exe_path] = out_exe
 

@@ -868,6 +868,32 @@ def rebuild_img(data: bytes, payloads: dict[int, bytes]) -> bytes:
     return bytes(out)
 
 
+def patch_img_in_place(data: bytes, payloads: dict[int, bytes]) -> bytes | None:
+    """Replace payloads without moving an archive entry, when they fit.
+
+    A shorter compressed payload is zero-padded to its original allocation.
+    The archive directory and every later offset remain byte-identical. Return
+    ``None`` when at least one replacement is too large, so the caller can
+    choose whether relocation is acceptable.
+    """
+    entries = parse_toc(data)
+    known = {entry.index for entry in entries}
+    unknown = sorted(set(payloads) - known)
+    if unknown:
+        raise IndexError(f"no such asset index: {unknown}")
+
+    out = bytearray(data)
+    for entry in entries:
+        payload = payloads.get(entry.index)
+        if payload is None:
+            continue
+        if len(payload) > entry.size:
+            return None
+        out[entry.offset : entry.offset + len(payload)] = payload
+        out[entry.offset + len(payload) : entry.end] = bytes(entry.size - len(payload))
+    return bytes(out)
+
+
 def rebuild_img_within(data: bytes, payloads: dict[int, bytes],
                        limit: int | None = None) -> bytes:
     """Rebuild the archive so it still fits, repacking everything if it must.
@@ -878,6 +904,9 @@ def rebuild_img_within(data: bytes, payloads: dict[int, bytes],
     so repacking the assets nobody edited buys about six per cent back.
     """
     limit = len(data) if limit is None else limit
+    in_place = patch_img_in_place(data, payloads)
+    if in_place is not None:
+        return in_place
     out = rebuild_img(data, payloads)
     if len(out) <= limit:
         return out
