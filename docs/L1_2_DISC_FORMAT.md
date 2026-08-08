@@ -360,31 +360,6 @@ run: four six-character cells end to end at `0x80079b48` in `LANG1.EXE` and
 `出撃`. No scan for strings finds it, which is why a pack may also address a
 record directly, as `@<file offset>:<characters>`.
 
-**The tile font is not translated, and here is why.** Three attempts, each
-undone by evidence from a RAM dump:
-
-- Code 0 draws `ア` but as a byte it also ends a string, so a label given it
-  is cut at that point. The shop heading and the scenario header lost their
-  tails to it.
-- The ascending runs the executable carries are live. Spending the codes they
-  name brought the commander list, the load menu and the shop back in
-  Japanese or in fragments.
-- Reusing a code is unsound in general. The load menu draws
-  `データがありません` with the original codes although the string at
-  `0x800103c8` holds Russian and that byte run is nowhere in memory: some
-  screens emit codes character by character from code, so no scan of the data
-  can prove a code dead.
-- Blank cells are safe to fill, but filling them is not free. Twenty-two
-  Cyrillic pairs add 166 bytes to asset `#63`, which no longer fits its slot,
-  so the archive is rebuilt and every asset after it moves - and the
-  pre-battle preview lost its background when that happened.
-
-So the archive is now patched in place: `patch_img_in_place` writes a payload
-into its own slot and pads it, and only asset `#36` - which shrinks - is
-touched. Nothing moves. Reopening the tile font means first establishing what
-reads the ascending runs, and whether moving an asset is what darkens that
-preview.
-
 Two properties govern a translation:
 
 - **Length is fixed.** A string is often a table read by position: the options
