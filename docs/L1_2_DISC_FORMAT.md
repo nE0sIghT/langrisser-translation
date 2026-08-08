@@ -558,6 +558,12 @@ table comes from `scen.read_chunk_spans` and the slot map from
 - **`0x01` never appears.** Not once in either script. Its handler stores a byte
   in a global and prints nothing, so there is nothing to preserve and nothing to
   measure.
-- **Writing back.** The round trip is byte-identical and the in-chunk budget is
-  measured, but no chunk has been grown past its sector, so moving the catalog
-  is untested.
+- **Writing back.** Do not compact a rebuilt chunk merely because translated
+  text made it smaller. A runtime bisect identified `8caa7b7` as the first
+  black-background build: its slot optimisation made L1 chunks cross lower
+  sector boundaries, and the packer shifted 19 chunk starts. The same commit,
+  font assignments and encoded records display the pre-battle background when
+  every fitting chunk is padded back to its original span. This proves that
+  the movement causes the regression, but not why the engine is sensitive to
+  it. `container.pad_chunk` therefore preserves an original span whenever the
+  rebuilt chunk fits; genuine overflow still enters the fixed-size repack path.

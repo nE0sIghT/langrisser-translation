@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Lay a SCEN container out again inside a file that may not change size.
 
-Both engines here store their script the same way: a leading table of absolute
-32-bit chunk offsets, then the chunks themselves, each starting on a 0x800
-boundary. So a chunk that outgrows its own span can still be written — the
-catalog is only pointers — as long as the file-level total holds and the
-alignment is kept.
+Both engines here store their script as a leading table of absolute 32-bit
+chunk offsets followed by 0x800-aligned chunks.  The catalog makes a fixed-size
+repack possible, but it does not make gratuitous movement safe: an in-game L1
+test showed a black pre-battle background when smaller translated chunks were
+compacted, while the same build worked when their original spans were kept.
+The reason that screen is sensitive to the movement is not yet known.
 
 The alignment is not optional. The pointers are plain byte offsets and look
 like they would allow anything, but a Langrisser I build whose chunks were
@@ -37,6 +38,8 @@ def pad_chunk(chunk: bytes, was: bytes | None = None) -> bytes:
     Growth is absorbed into the chunk's own trailing zero padding first, so a
     chunk only claims another sector when it really outgrew the one it had.
     """
+    if was is not None and len(chunk) <= len(was):
+        return chunk.ljust(len(was), b"\x00")
     if was is not None and len(chunk) > len(was):
         orig_tz = len(was) - len(was.rstrip(b"\x00"))
         stripped = chunk.rstrip(b"\x00")
@@ -115,5 +118,4 @@ def rebuild_container_fixed_size(data: bytes, chunks: list[bytes],
     if len(result) != len(data):
         raise AssertionError("fixed-size repack changed file size")
     return result
-
 
