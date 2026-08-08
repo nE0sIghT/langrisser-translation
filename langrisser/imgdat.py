@@ -868,6 +868,27 @@ def rebuild_img(data: bytes, payloads: dict[int, bytes]) -> bytes:
     return bytes(out)
 
 
+def patch_img_in_place(data: bytes, payloads: dict[int, bytes]) -> bytes | None:
+    """Write the new payloads into their own slots, or `None` if one is bigger.
+
+    Every asset keeps the offset it shipped with. That matters beyond tidiness:
+    a rebuilt archive moves everything after the first asset that changed size,
+    and the game is not known to reach IMG.DAT only through its offset table.
+    A redraw that fits its slot costs nothing to place safely, so it is tried
+    first and the rebuild is the fallback.
+    """
+    out = bytearray(data)
+    for entry in parse_toc(data):
+        payload = payloads.get(entry.index)
+        if payload is None:
+            continue
+        if len(payload) > entry.size:
+            return None
+        out[entry.offset : entry.offset + len(payload)] = payload
+        out[entry.offset + len(payload) : entry.end] = bytes(entry.size - len(payload))
+    return bytes(out)
+
+
 def rebuild_img_within(data: bytes, payloads: dict[int, bytes],
                        limit: int | None = None) -> bytes:
     """Rebuild the archive so it still fits, repacking everything if it must.
@@ -878,6 +899,9 @@ def rebuild_img_within(data: bytes, payloads: dict[int, bytes],
     so repacking the assets nobody edited buys about six per cent back.
     """
     limit = len(data) if limit is None else limit
+    in_place = patch_img_in_place(data, payloads)
+    if in_place is not None:
+        return in_place
     out = rebuild_img(data, payloads)
     if len(out) <= limit:
         return out

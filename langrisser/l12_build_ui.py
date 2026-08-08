@@ -148,34 +148,21 @@ def plan_codes(pack: dict[str, str], charmap: dict[int, str],
             if cell.strip() and cell not in wanted:
                 wanted.append(cell)
 
-    # Blank cells first: nothing can be drawing a blank. Then codes whose
-    # every user this pack translates - the glyph stops being needed the
-    # moment the last string that named it is Russian, which is why this is
-    # done in one pass rather than a string at a time.
+    # Only cells the font leaves blank. Reusing a Japanese code was tried
+    # twice and failed both times, and the RAM dumps show why: the load menu
+    # draws データがありません with the original codes although the string at
+    # 0x800103c8 now holds Russian, and that byte run is nowhere in memory.
+    # Some screens emit codes character by character from code, so no scan of
+    # the data can prove a code dead. A blank cell cannot be in use.
     #
-    # Code 0 is never handed out. It draws ア, but as a byte it also ends a
-    # string, so a label given it is cut off there and everything after it is
-    # lost. Latin and digits are never reused either: code that formats a
-    # number writes them and no scan for strings sees that.
-    #
-    # Neither are the codes an ascending run in the executable names. Spending
-    # those was tried and the screens that read them - the commander list, the
-    # shop's heading, the load menu - came back in Japanese or in fragments,
-    # so whatever reads those runs is live and they are off limits.
+    # Code 0 is excluded on top of that: it draws ア, but as a byte it ends a
+    # string, so a label given it is cut off there.
     highest = max(FONT_ASSETS) + CODES_PER_ASSET
-    blank = [c for c in range(1, highest) if c not in charmap and c != SPACE_CODE]
-    kept = {c for s in strings if decode(s.codes, charmap) not in pack
-            for c in s.codes}
-    kept.update(c for c, ch in charmap.items() if ch.isascii())
-    kept.update({0, SPACE_CODE})
-    kept.update(listed_codes(data))
-    released = [c for c in sorted(charmap) if c not in kept]
-    free = blank + released
+    free = [c for c in range(1, highest) if c not in charmap and c != SPACE_CODE]
     if len(wanted) > len(free):
         raise SystemExit(
-            f"{len(wanted)} cells need a character code; {len(blank)} cells are "
-            f"blank and {len(released)} are released by this pack - "
-            f"{len(free)} in all. Shorten or drop strings in ui_strings.tsv")
+            f"{len(wanted)} cells need a character code and the font leaves "
+            f"{len(free)} blank; shorten or drop strings in ui_strings.tsv")
     return {cell: free[i] for i, cell in enumerate(wanted)}, wanted
 
 
