@@ -55,6 +55,76 @@ def converter_value(slot: int) -> int | None:
     return None
 
 
+FIELD_CELLS = 10            # the card's class field, measured from a dump
+
+
+def pack_names(lang, exe: bytes, release, game: str) -> list[str]:
+    """The class names this pack will actually show, resolved like the build.
+
+    Resolved against the executable rather than read out of the pack's files,
+    because `names.csv` holds the canonical term for everything - characters
+    and items included - while a class card shows the shortened form. Taking
+    the files alone would pull in names no class ever displays.
+    """
+    from langrisser import l12_classes as base
+
+    text_address = struct.unpack_from("<I", exe, 0x18)[0]
+    layout = base.load_layout(release, game)
+    sources, _ = base._source_strings(exe, text_address, layout)
+    return [t for t in base._target_strings(sources, lang) if t]
+
+
+def tile(text: str, pairs: set[str]) -> list[str]:
+    """Split a name into cells, taking a pair wherever one is available."""
+    out, i = [], 0
+    while i < len(text):
+        if i + 1 < len(text) and text[i:i + 2] in pairs:
+            out.append(text[i:i + 2])
+            i += 2
+        else:
+            out.append(text[i])
+            i += 1
+    return out
+
+
+def choose_pairs(names: list[str], field: int = FIELD_CELLS) -> set[str]:
+    """The fewest letter pairs that bring every name inside the field.
+
+    A pair costs a plane slot and a source byte, so only names that overflow
+    contribute candidates, and only the pair that fixes the most of them at a
+    time is taken. Ten are enough for both games.
+    """
+    from collections import Counter
+
+    over = [n for n in names if len(n) > field]
+    pairs: set[str] = set()
+    while True:
+        bad = [n for n in over if len(tile(n, pairs)) > field]
+        if not bad:
+            return pairs
+        counts: Counter[str] = Counter()
+        for name in bad:
+            cells = tile(name, pairs)
+            for a, b in zip(cells, cells[1:]):
+                if len(a) == 1 and len(b) == 1:
+                    counts[a + b] += 1
+        if not counts:
+            raise SystemExit(
+                f"cannot bring {bad[0]!r} inside {field} cells with pairs")
+        pairs.add(counts.most_common(1)[0][0])
+
+
+def class_units(lang, exe: bytes, release, game: str,
+                field: int = FIELD_CELLS) -> tuple[set[str], set[str]]:
+    """(single characters, pairs) the class names need."""
+    names = pack_names(lang, exe, release, game)
+    pairs = choose_pairs(names, field)
+    singles: set[str] = set()
+    for name in names:
+        singles |= {c for c in tile(name, pairs) if len(c) == 1}
+    return singles, pairs
+
+
 def read_slots(path: Path) -> dict[str, int]:
     slots: dict[str, int] = {}
     with path.open(encoding="utf-8") as fh:
@@ -110,10 +180,19 @@ def patch_classes(exe: bytes, release, game: str, lang, assignments: Path):
     sources, pointers = base._source_strings(exe, text_address, layout)
     targets = base._target_strings(sources, lang)
     slots = read_slots(assignments)
-    symbols = sorted({c for t in targets for c in t})
-    encoding = assign(symbols, slots)
+    _, pairs = class_units(lang, exe, release, game)
+    units = sorted({u for t in targets for u in tile(t, pairs)})
+    encoding = assign(units, slots)
 
-    locations = base._pack_strings(out, targets, encoding, text_address, layout)
+    celled = {t: tile(t, pairs) for t in set(targets)}
+    over = [t for t, cells in celled.items() if len(cells) > FIELD_CELLS]
+    if over:
+        raise SystemExit(
+            f"{len(over)} class names still exceed {FIELD_CELLS} cells, "
+            f"longest {max(over, key=lambda t: len(celled[t]))!r}")
+    encoded = {t: bytes(encoding[u] for u in cells) + b"\0"
+               for t, cells in celled.items()}
+    locations = base._pack_encoded(out, encoded, text_address, layout)
     for index, target in enumerate(targets):
         struct.pack_into("<I", out, layout.pointer_table + index * 4,
                          locations[target])
@@ -121,16 +200,17 @@ def patch_classes(exe: bytes, release, game: str, lang, assignments: Path):
         address, = struct.unpack_from("<I", out,
                                       layout.pointer_table + index * 4)
         offset = base._file_offset(address, text_address)
-        expected = bytes(encoding[c] for c in target) + b"\0"
+        expected = encoded[target]
         if out[offset:offset + len(expected)] != expected:
             raise SystemExit(f"class {index} failed the pool round trip")
     written = patch_table(out, text_address, encoding, slots)
 
-    longest = max((len(t) for t in targets), default=0)
+    longest = max((len(celled[t]) for t in set(targets)), default=0)
     return bytes(out), {
         "translated": True,
         "scheme": "converter table 0x80077eb8, plane path",
-        "symbols": len(symbols),
+        "units": len(units),
+        "pairs": sorted(pairs),
         "table_entries_written": written,
         "unique_strings": len({t for t in targets if t}),
         "longest_name_cells": longest,

@@ -190,6 +190,12 @@ def _pack_strings(out: bytearray, targets: list[str], encoding: dict[str, int],
         text: bytes(encoding[ch] for ch in text) + b"\0"
         for text in set(targets)
     }
+    return _pack_encoded(out, encoded, text_address, layout)
+
+
+def _pack_encoded(out: bytearray, encoded: dict[str, bytes],
+                  text_address: int, layout: ClassLayout) -> dict[str, int]:
+    """Lay already-encoded strings into the pool's regions, longest first."""
     remaining = [end - start for start, end in layout.string_regions]
     cursors = [start for start, _ in layout.string_regions]
     locations: dict[str, int] = {}

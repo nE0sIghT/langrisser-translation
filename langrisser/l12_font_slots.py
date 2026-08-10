@@ -54,24 +54,20 @@ TAG_RE = re.compile(r"<[^>]*>")
 CONVERTER_HOLE = frozenset(range(237, 491))
 
 
-def class_alphabet(lang) -> set[str]:
-    """Every character a class name can show, from the pack's own name files.
+def class_units_for(lang, release, game: str) -> tuple[set[str], set[str]]:
+    """Units a class name can draw: single characters and the pairs it needs.
 
-    Taken from the files rather than a manifest key so the constraint cannot
-    drift away from the text it is meant to protect.
+    Derived from the same resolution the build uses, so the constraint cannot
+    drift away from the text it protects. Empty when the game's executable has
+    not been extracted, which keeps this usable outside a full build.
     """
-    chars: set[str] = set()
-    for path, column in ((lang.class_names, 1), (lang.names, 1)):
-        if not path.is_file():
-            continue
-        sep = "\t" if path.suffix == ".tsv" else ","
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if not line or line.startswith("#"):
-                continue
-            parts = line.split(sep)
-            if len(parts) > column:
-                chars.update(parts[column])
-    return {c for c in chars if c.strip() or c == " "}
+    from langrisser.l12_class_plane import class_units
+
+    name = {"l1": "LANG1", "l2": "LANG2"}.get(game)
+    path = Path("work") / game / "extracted" / f"{name}.EXE" if name else None
+    if not path or not path.is_file():
+        return set(), set()
+    return class_units(lang, path.read_bytes(), release, game)
 
 
 def string_slots(raw: bytes):
@@ -288,7 +284,24 @@ def main() -> None:
     # above it the codec has to open a bank and spend two. So the units the
     # script actually draws most go lowest, and a unit that appears in a shared
     # table counts once per chunk, because that is how many times it is stored.
-    units = need + want_pairs[:len(free) - len(need)]
+    # Both games share the plane, so the reservation is the union of what
+    # each one's class names need — L2 asks for pairs L1 never does.
+    singles, class_pairs = set(), set()
+    for code in games:
+        pack = load_language(args.lang, load_game(code, args.game_root).lang_root,
+                             code)
+        one, two = class_units_for(pack, release, code)
+        singles |= one
+        class_pairs |= two
+    # A class-name pair has to be drawn whether or not the script wants it:
+    # without a slot the name has no way to fit its ten-cell field.
+    forced = [p for p in sorted(class_pairs) if p not in need]
+    room = len(free) - len(need) - len(forced)
+    if room < 0:
+        raise SystemExit(
+            f"{len(forced)} class pairs need slots and only "
+            f"{len(free) - len(need)} are left after the singles")
+    units = need + forced + [p for p in want_pairs if p not in class_pairs][:room]
     drawn = draw_counts(units, weighted, set(lang.fullwidth_units))
     order = sorted(units, key=lambda u: (-drawn[u], u))
     slots = sorted(free[:len(units)])
@@ -299,7 +312,7 @@ def main() -> None:
     # 491 and above, leaving 237..490 unreachable. Script text has no such
     # hole, so the letters class names need are placed outside it first and
     # everything else fills in around them.
-    reserved = class_alphabet(lang)
+    reserved = singles | class_pairs
     if reserved:
         pool = [s for s in slots if s not in CONVERTER_HOLE]
         rest = [s for s in slots if s in CONVERTER_HOLE]
