@@ -67,8 +67,9 @@ from one plane.
 | Bytes per glyph | 18 (144 bits, used exactly) |
 | Slots | 1536 |
 
-The executable confirms it: the glyph writer computes `slot × 18` against a
-plane loaded at `0x80168000`.
+The executable confirms it: the glyph writer at `0x800163c4` computes
+`slot × 18` against a plane loaded at `0x80170400`, where an unpatched RAM
+capture holds `FONT.DAT` byte for byte.
 
 This is the same cell geometry as `l45` — `data/engines/l45/manifest.json`
 describes exactly these 18-byte cells — so the renderer that builds target
@@ -112,10 +113,10 @@ Katakana first, then a pool with no character-code order:
 | Slots | Contents |
 | --- | --- |
 | `0`–`44` | katakana, ア through ロ |
-| `45`–`68` | voiced and semi-voiced katakana |
-| `69` | ヴ |
-| `70`–`73` | ！ ？ ・ ー |
-| `74`–`83` | small katakana |
+| `45`–`69` | voiced and semi-voiced katakana, ガ through ポ |
+| `70` | ヴ |
+| `71`–`74` | ！ ？ ・ ー |
+| `75`–`83` | small katakana, ァ through ッ |
 | `85`–`95` | full-width digits, then `Ｄ` |
 | `96`+ | hiragana, kanji, Latin, punctuation, in no code order |
 
@@ -123,6 +124,96 @@ Laid out in sequence the pool reads as fragments of running wording, so it was
 built from some text in the order that text needed glyphs. It is **not**
 `SCEN.DAT`'s order — first appearances there rise only 54% of the time, which is
 chance.
+
+### How a unit card reaches this plane
+
+The unit card's name and class are drawn from this plane, not from the tile
+font and not from the small font in `IMG.DAT` asset `#0`. The stat block beside
+them (`LV`, `AT`, `DF`, `MP` and its digits) is the small font, on an
+eight-pixel pitch against the plane's twelve.
+
+Read out of `work/vram_ledin_jp.bin`, an unpatched capture of the pre-battle
+screen, the class label `ファイター` is plane slots 27, 75, 1, 15, 74 and the
+name `レディン` is 43, 58, 76, 39. Every cell matches its plane tile exactly,
+144 pixels of 144, on a twelve-pixel pitch.
+
+The key stages in `LANG1.EXE`, out of a longer chain that also runs through
+`0x80016a60`, `0x8001c83c` and `0x80015c20`:
+
+| Address | What it does |
+| --- | --- |
+| `0x800168e8` | half-width byte -> script code |
+| `0x80016410` | script code -> plane slot |
+| `0x800163c4` | plane slot -> glyph at `0x80170400 + slot * 18` |
+
+`0x80016410` is the script text interpreter, the same one the dialogue uses:
+a byte under 10 is a control code, `0x0A`–`0xF6` is `slot + 10`, and `0xF7` and
+above open a two-byte escape worth `(byte - 0xF7) * 0xFF + next + 0xEC`. So
+`レディン` encodes as `35 44 56 31`, which is how it appears 118 times in
+`SCEN.DAT`.
+
+Class names do not live in `SCEN.DAT`. They are half-width katakana in the
+executable, reached through the 255-entry pointer table at `0x8007a4cc`, and
+`0x800168e8` converts them. That converter is a mix of arithmetic and lookup:
+
+Each branch produces a converter value, and they all meet
+`addiu $v1, $v1, 0xa` at `0x80016a20`, which turns it into a script code. The
+tables hold converter values, and what the value becomes depends on two
+boundaries, one at the writer and one at the reader:
+
+| Converter value | Script code | What happens |
+| --- | --- | --- |
+| up to `0xEC` | `0x0A`–`0xF6` | one byte; the plane slot equals the value |
+| `0xED`–`0xF5` | `0xF7`–`0xFF` | one byte, but the reader takes it as an escape lead |
+| `0xF6` and above | `0x100` and above | the writer emits two bytes |
+
+| Input | Converter value |
+| --- | --- |
+| `0x20` | `0x54` |
+| `0x30` | `0x5E` |
+| other below `0x3A` | `byte + 0x24` |
+| `0x47` | `0x1D0` |
+| `0x3A`–`0xB0` | `u16` table at `0x80077eb8`, index `byte * 2` |
+| `0xB1`–`0xD6` | katakana, combined with a following `0xDE`/`0xDF` for voicing |
+| `0xD7` and above | `u8` table at `0x80077f45` |
+
+Two entries confirm the `u16` table directly: byte `0xA7` yields slot 75 (`ァ`)
+and byte `0xB0` yields slot 74 (`ー`), matching the pixels above.
+
+The tail at `0x80016a28` writes the code out: below `0x100` it is one byte,
+otherwise it emits `(code >> 8) + 0xF7` followed by the low byte. Note that
+neither emitted byte is the slot — the interpreter recovers it as
+`(first - 0xF7) * 0xFF + second + 0xEC`, and `0xFF` is not `0x100`.
+
+The lookup table holds one hazardous but unused mapping in that middle row:
+input `0xA3`, half-width `｣`, converter value `0xEE`, code `0xF8`. The writer
+would emit that as a single byte because it is under `0x100`, and the
+interpreter would then read `0xF8` as an escape lead and swallow the character
+after it. No original class string contains `0xA3` — across 133 unique strings
+in `LANG1` and 129 in `LANG2` the only bytes in the table's range are `0x47`
+and `0xA7`–`0xB0` — so the original class renderer never takes that path. It
+is a hazard for a new encoding, not an observed fault: any new encoding must
+stay at or below `0xEC` or go deliberately two-byte. Byte `0x47`
+is the worked example: converter value `0x1D0`, code `0x1DA`, emitted `F8 DA`,
+and the interpreter reads back plane slot `0x2C5`, which is `Ｇ` — the
+half-width `G` that starts `Gアント`, stored in the pool as `47 B1 DD C4`.
+
+That escape is something the converter *produces*, never something the class
+pool may contain: every pool byte is converted first.
+
+**A translation must go through this converter.** Script codes cannot be
+written into the class pool, because every byte of it passes through
+`0x800168e8` first.
+
+The names themselves are variable-length NUL-terminated strings behind the
+pointer table, not fixed records, so what bounds a translation is the capacity
+of each string region, one terminator per unique string, and every pointer
+staying valid — plus the converter's own output, since a value of `0xF6` or
+more becomes two bytes and the routine bounds-checks nothing it writes.
+
+The pool is read by other code as well, on at least three further paths, so
+nothing here says the small font is unused; it says this card does not use it.
+Those paths are described below.
 
 ### Icons
 
@@ -335,23 +426,46 @@ in `data/releases/l1-2-ps1-jp/l12_exe_layout.json`:
 | L2 | `0x6B128` | `0x6AF78..0x6B126`, `0x6F378..0x6F63C` |
 
 Index 0 is blank. Indices 1–254 correspond in order to SCEN shared-part-3
-records 222–475, but the class card does not read those SCEN strings. L1 calls
-the pointer renderer at `0x80055610` (small-glyph draw `0x800554BC`); L2 uses
-`0x80053FF8` and `0x80053EA4`. A second card/menu path has the equivalent
-renderers at L1 `0x800454C4` and L2 `0x80043D08`. All four consume the EXE
-pointer table.
+records 222–475, but the class card does not read those SCEN strings.
 
-The small font is IMG asset #0, a 128x128 grid of 256 8x8 glyphs. Slots
-`0xAE..0xFF` are blank in both games. Russian class strings use a private
-single-byte alphabet: the class-only decoder maps bytes `0x01..0x34` (except
-the native-space byte `0x20`) to those free slots. Visually identical Cyrillic
-forms reuse the existing Latin glyphs; this keeps asset #0 within its original
-compressed allocation. The strings are deduplicated and packed back into the
-two original regions, then all 255 pointers are rebuilt. No EXE or IMG file
-grows and no IMG directory entry moves.
+The unit card reads this pool through `0x80016a60` and the converter, and
+draws with the 12x12 plane, as described above. Four further paths in L1 read
+the same pool and end somewhere else:
 
-Full terms come from each game's `names.csv`; only <=12-cell card abbreviations
-live in `class_names.tsv`. Class identity and English fan-canon naming were
+| Path | Ends in |
+| --- | --- |
+| `0x80045618` -> `0x800454c4` | the small font, IMG asset `#0` |
+| `0x8002f31c` -> `0x8001b9e0` | the small font as well, via a different decoder |
+| `0x80055850` -> `0x80055610` | the small font too, copied out with `StoreImage`/`LoadImage` rather than drawn |
+| `0x800395c0` -> `0x80033640` | the plane again: the name is spliced into a script message behind control byte 8 |
+
+The small font is IMG asset `#0`, a 128x128 grid of 256 8x8 glyphs whose slots
+`0xAE..0xFF` are blank in both games. All three paths reach it, but **through
+different decoders**: `0x800454c4` and `0x80055610` branch on `0x47` and `0x20`
+and map `0xA5` to `0x40`, while `0x8002f31c` has no `0x47` or `0x20` branch at
+all and maps `0xA5` to `0x20`. They agree only on
+`0x3A..0x83` except `0x47`, where all of them compute `byte - 0x35` — which
+addresses slots `0x05..0x4E`, glyphs that are occupied, not blank.
+
+The fourth is not a fifth renderer: `0x800395c0` clears a VRAM rectangle,
+converts the name into a 24-byte local, writes control byte 8 in front of it
+and passes the result to `0x80033640`, which reaches the script interpreter
+through `0x800331e0 -> 0x80015c20 -> 0x80015bd0`. It therefore ends on the same
+12x12 plane the card uses.
+
+**Which screen each path serves has not been established**, and none of them is
+a proven path for the class name on the unit card.
+
+A translation therefore has to satisfy every reader of the pool at once, and
+the encoding for that has not been settled. An earlier attempt gave the class
+strings a private single-byte alphabet in asset `#0` and patched the two
+small-font decoders; it left the card in garbage, because the card never
+samples asset `#0`.
+
+Full terms come from each game's `names.csv`; shortened card forms live in
+`class_names.tsv`. The twelve-character ceiling those forms are held to is the
+tooling's own limit, not a measured width: how many cells the card field holds
+has not been established. Class identity and English fan-canon naming were
 cross-checked against the Saturn/PlayStation class charts at
 <https://www.langrisser.wiki/wiki/Langrisser_I_Class_Charts>,
 <https://www.langrisser.wiki/wiki/Langrisser_II_Class_Charts>, and the Fandom
