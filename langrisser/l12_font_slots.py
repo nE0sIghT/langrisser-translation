@@ -49,6 +49,31 @@ from langrisser.scen import load_charmap_csv
 TAG_RE = re.compile(r"<[^>]*>")
 
 
+# Slots no class name can reach: the converter's single-byte form stops at
+# 0xEC and its escape form resumes at 491.
+CONVERTER_HOLE = frozenset(range(237, 491))
+
+
+def class_alphabet(lang) -> set[str]:
+    """Every character a class name can show, from the pack's own name files.
+
+    Taken from the files rather than a manifest key so the constraint cannot
+    drift away from the text it is meant to protect.
+    """
+    chars: set[str] = set()
+    for path, column in ((lang.class_names, 1), (lang.names, 1)):
+        if not path.is_file():
+            continue
+        sep = "\t" if path.suffix == ".tsv" else ","
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split(sep)
+            if len(parts) > column:
+                chars.update(parts[column])
+    return {c for c in chars if c.strip() or c == " "}
+
+
 def string_slots(raw: bytes):
     """The plane slots one encoded string draws, controls skipped."""
     i = 0
@@ -267,6 +292,29 @@ def main() -> None:
     drawn = draw_counts(units, weighted, set(lang.fullwidth_units))
     order = sorted(units, key=lambda u: (-drawn[u], u))
     slots = sorted(free[:len(units)])
+
+    # A class name reaches its glyph through the executable's half-width
+    # converter, and that path cannot express every slot: a converter value up
+    # to 0xEC is the slot itself, and from 0xF6 up the escape resolves to
+    # 491 and above, leaving 237..490 unreachable. Script text has no such
+    # hole, so the letters class names need are placed outside it first and
+    # everything else fills in around them.
+    reserved = class_alphabet(lang)
+    if reserved:
+        pool = [s for s in slots if s not in CONVERTER_HOLE]
+        rest = [s for s in slots if s in CONVERTER_HOLE]
+        wanted = [u for u in order if u in reserved]
+        if len(wanted) > len(pool):
+            raise SystemExit(
+                f"{len(wanted)} class-alphabet units need a slot the converter "
+                f"can reach; only {len(pool)} of the chosen slots qualify")
+        take, spare = pool[:len(wanted)], pool[len(wanted):]
+        left = sorted(spare + rest)
+        assignment = dict(zip(wanted, take))
+        others = (u for u in order if u not in reserved)
+        assignment.update(zip(others, left))
+        order = list(assignment)
+        slots = [assignment[u] for u in order]
     for unit, slot in zip(order, slots):
         kept[slot] = (unit, font.get(slot) or "")
     added_pairs = len(units) - len(need)

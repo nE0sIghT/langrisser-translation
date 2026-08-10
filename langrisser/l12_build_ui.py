@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from langrisser import imgdat
 from langrisser.game import add_game_args, game_from_args
-from langrisser.l12_classes import patch_classes
+from langrisser.l12_class_plane import patch_classes
 from langrisser.l12_uistrings import (SPACE_CODE, decode, harvest,
                                       load_exe, load_ui_charmap)
 from langrisser.project import add_language_args, language_from_args
@@ -193,10 +193,10 @@ def main() -> None:
     ap.add_argument("--out-exe", required=True)
     ap.add_argument("--out-img-dat", required=True)
     ap.add_argument("--report", default=None)
-    ap.add_argument("--translate-classes", action="store_true",
-                    help="Run the class-name patch. Off by default: its "
-                         "scheme targets the small font, which the unit card "
-                         "does not use.")
+    ap.add_argument("--assignments", default=None,
+                    help="Slot table this build drew with. Class names are "
+                         "translated only when it is given, because their "
+                         "encoding points at plane slots.")
     args = ap.parse_args()
 
     game = game_from_args(args)
@@ -271,11 +271,10 @@ def main() -> None:
     # #0 at all. Running it put garbage on the card, so it stays off until an
     # encoding is designed for the path the card actually uses. The reasoning
     # is in docs/L1_2_DISC_FORMAT.md and the tracker in work/l1-2/PLAN.md.
-    class_report = {"translated": False,
-                    "reason": "the card renders from FONT.DAT, not asset #0"}
-    if args.translate_classes and lang.class_names.is_file():
-        patched_exe, rebuilt, class_report = patch_classes(
-            bytes(out), rebuilt, release, game.code, lang)
+    class_report = {"translated": False, "reason": "no --assignments given"}
+    if args.assignments:
+        patched_exe, class_report = patch_classes(
+            bytes(out), release, game.code, lang, Path(args.assignments))
         out = bytearray(patched_exe)
 
     Path(args.out_exe).write_bytes(bytes(out))

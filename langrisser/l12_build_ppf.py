@@ -189,6 +189,7 @@ def main() -> None:
                 "--lang", args.lang, "--game", game, "--release", release.code,
                 "--exe", src_exe, "--img-dat", out_img,
                 "--out-exe", out_exe, "--out-img-dat", out_ui,
+                "--assignments", build_assignments,
                 "--report", ui_report)
             ui_data = json.loads(ui_report.read_text(encoding="utf-8"))
         source_img = Path("work", game, "extracted", "IMG.DAT").read_bytes()
