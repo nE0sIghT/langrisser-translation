@@ -193,6 +193,10 @@ def main() -> None:
     ap.add_argument("--out-exe", required=True)
     ap.add_argument("--out-img-dat", required=True)
     ap.add_argument("--report", default=None)
+    ap.add_argument("--translate-classes", action="store_true",
+                    help="Run the class-name patch. Off by default: its "
+                         "scheme targets the small font, which the unit card "
+                         "does not use.")
     args = ap.parse_args()
 
     game = game_from_args(args)
@@ -260,8 +264,16 @@ def main() -> None:
     if len(rebuilt) > len(archive):
         raise SystemExit("redrawn font does not fit the archive")
 
-    class_report = None
-    if lang.class_names.is_file():
+    # Class names are not translated. The scheme this used to run - a private
+    # alphabet in IMG asset #0 reached by patching the small-font decoders -
+    # was aimed at the wrong renderer: the unit card draws its class from the
+    # 12x12 plane through the converter at 0x800168e8, and never samples asset
+    # #0 at all. Running it put garbage on the card, so it stays off until an
+    # encoding is designed for the path the card actually uses. The reasoning
+    # is in docs/L1_2_DISC_FORMAT.md and the tracker in work/l1-2/PLAN.md.
+    class_report = {"translated": False,
+                    "reason": "the card renders from FONT.DAT, not asset #0"}
+    if args.translate_classes and lang.class_names.is_file():
         patched_exe, rebuilt, class_report = patch_classes(
             bytes(out), rebuilt, release, game.code, lang)
         out = bytearray(patched_exe)
