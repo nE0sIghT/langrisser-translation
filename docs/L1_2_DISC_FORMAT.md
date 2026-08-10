@@ -456,11 +456,36 @@ through `0x800331e0 -> 0x80015c20 -> 0x80015bd0`. It therefore ends on the same
 **Which screen each path serves has not been established**, and none of them is
 a proven path for the class name on the unit card.
 
-A translation therefore has to satisfy every reader of the pool at once, and
-the encoding for that has not been settled. An earlier attempt gave the class
-strings a private single-byte alphabet in asset `#0` and patched the two
-small-font decoders; it left the card in garbage, because the card never
-samples asset `#0`.
+**How the card's class names are translated.** The converter's own table is
+the whole mechanism, and no instruction is patched. For a source byte in
+`0x3A..0xB0` it reads a `u16` at `0x80077eb8 + byte * 2` and adds ten, so the
+map from source byte to plane slot is data. Both original corpora use exactly
+one byte of that range, `0x47`, leaving 73 free against the 61 symbols the
+Russian class names need.
+
+Two limits shape the encoding, and the build enforces both:
+
+- slots `237..490` are unreachable, so the slot allocator keeps the class
+  alphabet out of that hole and fails the build rather than emitting one
+  inside it;
+- a two-byte code may not end in `0x00`. The interpreter would cope, but
+  `0x800395c0` copies the converted string onward until a NUL, so an embedded
+  zero truncates the name.
+
+Worked through the built executable, the pool's `3f 66 5d 6e` becomes codes
+`3e 14 0f 49`, slots 52, 10, 5, 63, and the glyphs `Боец`.
+
+**The field is ten cells.** Text starts at x=136 on a twelve-pixel pitch and
+the card's frame stands at x≈256, so an eleventh character runs past it: 33 of
+the 131 Russian class names in L1 are too long as written.
+
+The small-font screens are not covered by this. They decode the same bytes
+arithmetically, `byte - 0x35`, onto occupied small-font slots, so the class
+label on the equipment screen is wrong until those decoders are handled.
+
+An earlier attempt gave the class strings a private single-byte alphabet in
+asset `#0` and patched the two small-font decoders; it left the card in
+garbage, because the card never samples asset `#0`.
 
 Full terms come from each game's `names.csv`; shortened card forms live in
 `class_names.tsv`. The twelve-character ceiling those forms are held to is the
