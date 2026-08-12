@@ -49,6 +49,8 @@ class ClassLayout:
     small_font_asset: int
     first_free: int
     last_free: int
+    converter: int
+    table_live: tuple[tuple[int, int], ...]
 
 
 def load_layout(release: ReleasePack, game: str) -> ClassLayout:
@@ -74,6 +76,11 @@ def load_layout(release: ReleasePack, game: str) -> ClassLayout:
         small_font_asset=int(raw["small_font_asset"]),
         first_free=_integer(raw["small_font_first_free"]),
         last_free=_integer(raw["small_font_last_free"]),
+        converter=_integer(raw["class_converter"]),
+        table_live=tuple(
+            (_integer(start), _integer(end))
+            for start, end in raw["class_converter_live"]
+        ),
     )
 
 

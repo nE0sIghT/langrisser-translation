@@ -2,16 +2,22 @@
 """Translate the executable's class names for the 12x12 plane.
 
 The unit card does not draw its class with the small font. It reads a
-half-width string out of the pool at `0x8007a4cc`, converts it at
-`0x800168e8` into script codes, and hands those to the same interpreter the
-dialogue uses, which lands on the `FONT.DAT` plane. So a translation belongs
-in that converter, not in a small-font decoder.
+half-width string out of the class pool, converts it into script codes, and
+hands those to the same interpreter the dialogue uses, which lands on the
+`FONT.DAT` plane. So a translation belongs in that converter, not in a
+small-font decoder.
 
 The converter is mostly a lookup: for a source byte in `0x3A..0xB0` it reads a
-`u16` at `0x80077eb8 + byte * 2` and adds ten, and the result is a script code.
-That makes the mapping from source byte to plane slot pure data — no
-instruction is patched here at all. Every byte in that range except `0x47` is
-unused by both original corpora, so 73 are free for Russian.
+`u16` from a table indexed by that byte and adds ten, and the result is a
+script code. That makes the mapping from source byte to plane slot pure data —
+no instruction is patched here at all.
+
+Where that table is, and which of its cells the code answers for before ever
+reading it, is **read out of each executable** by `read_converter`: the two
+games share a design but not an address, and the tables sit `0x1b00` apart.
+Nothing here may be inferred from the other game. What the layout file supplies
+is the converter's address and the spans inside its table that other code
+reads; both are checked against the binary before a byte is written.
 
 Two limits shape the encoding. A converter value up to `0xEC` is the plane slot
 itself; from `0xF6` up the code leaves as two bytes and the interpreter
@@ -21,15 +27,137 @@ reached at all. `l12_font_slots` keeps the class alphabet out of that hole.
 from __future__ import annotations
 
 import csv
+import itertools
+import re
 import struct
+from dataclasses import dataclass
 from pathlib import Path
 
 EXE_HEADER = 0x800
-TABLE = 0x80077EB8          # u16 converter table, indexed by source byte
-TABLE_LOW, TABLE_HIGH = 0x3A, 0xB0
-RESERVED_SOURCE = {0x47}    # the original corpus uses this one
 SINGLE_MAX = 0xEC           # a value up to this is the slot itself
 ESCAPE_MIN = 0xF6           # from this up the code leaves as two bytes
+ESCAPE_LEAD = 0xF7          # the lead byte the converter emits for those
+GLYPH_FIRST = 0x0A          # the constant the converter adds to every value
+
+
+@dataclass(frozen=True)
+class Converter:
+    """One game's pool-byte converter, as its own instructions describe it."""
+
+    address: int
+    table: int
+    low: int
+    high: int
+    intercepted: frozenset[int]
+    live: tuple[tuple[int, int], ...]
+
+    @property
+    def reserved(self) -> frozenset[int]:
+        """Source bytes whose table cell this build may not write.
+
+        Two kinds. A byte the code answers for before reaching the table -
+        `0x47` in Langrisser I - would ignore whatever the cell holds. And a
+        cell that overlaps data another function reads is not the converter's
+        to give away: in both games two arrays of eight `u16` ending in the
+        sentinel `0x7fff` sit inside the table's span and are block-copied out
+        with `lwl`/`lwr` from outside the converter.
+
+        The voicing tables the converter itself carries are *not* reserved.
+        They are only read for a source byte of `0xB1` or more followed by
+        `0xDE`/`0xDF`, and every byte this module writes into the pool is a
+        table index of `high` or less, which `drawn_slots` enforces.
+        """
+        out = set(self.intercepted)
+        for start, end in self.live:
+            first = (start - self.table) // 2
+            last = (end - 1 - self.table) // 2
+            out.update(range(first, last + 1))
+        return frozenset(b for b in out if self.low <= b <= self.high)
+
+    def free_source_bytes(self) -> list[int]:
+        return [b for b in range(self.low, self.high + 1)
+                if b not in self.reserved]
+
+    def cell_offset(self, byte: int, text_address: int) -> int:
+        return self.table - text_address + EXE_HEADER + byte * 2
+
+
+def _reg_pairs(words: list[int]) -> dict[int, int]:
+    """Every `lui rX, hi` / `addiu rX, rX, lo` address the run builds."""
+    pending: dict[int, int] = {}
+    built: dict[int, int] = {}
+    for word in words:
+        op, rs, rt = word >> 26, (word >> 21) & 31, (word >> 16) & 31
+        low = word & 0xFFFF
+        if op == 0x0F:
+            pending[rt] = low
+            continue
+        if op == 0x09 and rs == rt and rt in pending:
+            offset = low - 0x10000 if low & 0x8000 else low
+            built[rt] = (pending.pop(rt) << 16) + offset
+    return built
+
+
+def read_converter(exe: bytes, text_address: int, address: int,
+                   live: tuple[tuple[int, int], ...]) -> Converter:
+    """Decode one game's converter rather than assuming the other game's.
+
+    Everything the encoder needs is in the instructions: the table's address is
+    an `lui`/`addiu` pair, its range is the two `sltiu` bounds the routine
+    tests the source byte against, and a byte the routine answers for itself is
+    an `addiu $v0, $zero, imm` that a `bne` compares the source byte with. The
+    scan stops at the `andi $a2, $v1, 0xffff` that ends the lookup.
+
+    Anything that does not decode this way stops the build: writing a table
+    this file has not recognised is how Langrisser II came to have 180 bytes of
+    unrelated data overwritten while its real table went untouched.
+    """
+    start = address - text_address + EXE_HEADER
+    words: list[int] = []
+    for index in range(96):
+        word, = struct.unpack_from("<I", exe, start + index * 4)
+        if word == 0x3066FFFF:                      # andi $a2, $v1, 0xffff
+            break
+        words.append(word)
+    else:
+        raise SystemExit(f"converter at {address:#x} does not end in a lookup")
+
+    bounds = sorted(word & 0xFFFF for word in words
+                    if word >> 26 == 0x0B and (word >> 21) & 31 == 6)
+    constants = {word & 0xFFFF for word in words
+                 if word >> 16 == 0x2402}      # addiu $v0, $zero, imm
+    built = _reg_pairs(words)
+    if len(bounds) < 2 or 0x2463000A not in words:   # addiu $v1, $v1, 0xa
+        raise SystemExit(
+            f"converter at {address:#x} is not the pool converter: "
+            f"bounds {bounds}, no +{GLYPH_FIRST:#x} step")
+
+    low, high = bounds[0], bounds[1] - 1
+    # The table is the base the indexed `lhu` reads through: the routine
+    # doubles the source byte, adds a base register, and loads at offset zero.
+    table = None
+    for index, word in enumerate(words):
+        if (word >> 26) != 0x25 or (word & 0xFFFF) != 0:      # lhu rt, 0(rs)
+            continue
+        base = (word >> 21) & 31
+        previous = words[index - 1]
+        if previous >> 26 or previous & 0x3F != 0x21:          # addu rd,rs,rt
+            continue
+        source = (previous >> 16) & 31
+        if source in built and (previous >> 11) & 31 == base:
+            table = built[source]
+    if table is None:
+        raise SystemExit(f"converter at {address:#x} has no indexed u16 table")
+
+    for span_start, span_end in live:
+        if not table <= span_start < span_end <= table + (high + 1) * 2:
+            raise SystemExit(
+                f"live span {span_start:#x}..{span_end:#x} is not inside the "
+                f"converter table at {table:#x}")
+    return Converter(address=address, table=table, low=low, high=high,
+                     intercepted=frozenset(c for c in constants
+                                           if low <= c <= high),
+                     live=tuple(live))
 
 
 def converter_value(slot: int) -> int | None:
@@ -74,55 +202,79 @@ def pack_names(lang, exe: bytes, release, game: str) -> list[str]:
     return [t for t in base._target_strings(sources, lang) if t]
 
 
-def tile(text: str, pairs: set[str]) -> list[str]:
-    """Split a name into cells, taking a pair wherever one is available."""
-    out, i = [], 0
-    while i < len(text):
-        if i + 1 < len(text) and text[i:i + 2] in pairs:
-            out.append(text[i:i + 2])
-            i += 2
+def _words(text: str) -> list[str]:
+    """The name split into words and the separators between them."""
+    return [part for part in re.split(r"([ -])", text) if part]
+
+
+def _cells(parts: list[str], paired: frozenset[int]) -> list[str]:
+    out: list[str] = []
+    for index, part in enumerate(parts):
+        if index in paired:
+            out += [part[i:i + 2] for i in range(0, len(part), 2)]
         else:
-            out.append(text[i])
-            i += 1
+            out += list(part)
     return out
 
 
-def choose_pairs(names: list[str], field: int = FIELD_CELLS) -> set[str]:
-    """The fewest letter pairs that bring every name inside the field.
+def _layouts(text: str, field: int) -> list[tuple[int, list[str]]]:
+    """Every way to fit the name inside the field, fewest paired words first.
 
-    A pair costs a plane slot and a source byte, so only names that overflow
-    contribute candidates, and only the pair that fixes the most of them at a
-    time is taken. Ten are enough for both games.
+    A word is drawn either wholly in pair cells or wholly in single ones —
+    never both — so a label never mixes the two densities inside a word. That
+    restricts pairing to words of even length; a separator is always its own
+    single cell, which is why `Мастер меча` can pair `Мастер` alone.
     """
-    from collections import Counter
+    parts = _words(text)
+    pairable = [i for i, part in enumerate(parts)
+                if len(part) > 1 and len(part) % 2 == 0]
+    out = []
+    for count in range(len(pairable) + 1):
+        for combo in itertools.combinations(pairable, count):
+            cells = _cells(parts, frozenset(combo))
+            if len(cells) <= field:
+                out.append((count, cells))
+    return out
 
-    over = [n for n in names if len(n) > field]
+
+def plan_cells(names: list[str],
+               field: int = FIELD_CELLS) -> dict[str, list[str]]:
+    """How each name is split into cells, chosen to share pairs between names.
+
+    Every pair costs a plane slot and a source byte, so a name that overflows
+    takes the layout that introduces the fewest new pairs, then the fewest
+    paired words. A first pass collects the pairs the corpus wants and a second
+    re-plans every name against them, so a name is never left holding a pair
+    another name has since made cheaper.
+    """
+    ordered = sorted(set(names))
+    stuck = [name for name in ordered if not _layouts(name, field)]
+    if stuck:
+        raise SystemExit(
+            f"{len(stuck)} class names cannot fill {field} cells a word at a "
+            f"time: {', '.join(repr(n) for n in stuck)}. Shorten them to "
+            f"{field} characters in class_names.tsv, or to an even-length word")
+
+    plan: dict[str, list[str]] = {}
     pairs: set[str] = set()
-    while True:
-        bad = [n for n in over if len(tile(n, pairs)) > field]
-        if not bad:
-            return pairs
-        counts: Counter[str] = Counter()
-        for name in bad:
-            cells = tile(name, pairs)
-            for a, b in zip(cells, cells[1:]):
-                if len(a) == 1 and len(b) == 1:
-                    counts[a + b] += 1
-        if not counts:
-            raise SystemExit(
-                f"cannot bring {bad[0]!r} inside {field} cells with pairs")
-        pairs.add(counts.most_common(1)[0][0])
+    for _ in range(2):
+        for name in ordered:
+            _, cells = min(
+                _layouts(name, field),
+                key=lambda option: (len({c for c in option[1] if len(c) == 2}
+                                        - pairs), option[0]))
+            plan[name] = cells
+            pairs |= {c for c in cells if len(c) == 2}
+    return plan
 
 
 def class_units(lang, exe: bytes, release, game: str,
                 field: int = FIELD_CELLS) -> tuple[set[str], set[str]]:
     """(single characters, pairs) the class names need."""
-    names = pack_names(lang, exe, release, game)
-    pairs = choose_pairs(names, field)
-    singles: set[str] = set()
-    for name in names:
-        singles |= {c for c in tile(name, pairs) if len(c) == 1}
-    return singles, pairs
+    plan = plan_cells(pack_names(lang, exe, release, game), field)
+    cells = {c for name in plan.values() for c in name}
+    return ({c for c in cells if len(c) == 1},
+            {c for c in cells if len(c) == 2})
 
 
 def read_slots(path: Path) -> dict[str, int]:
@@ -135,18 +287,14 @@ def read_slots(path: Path) -> dict[str, int]:
     return slots
 
 
-def free_source_bytes() -> list[int]:
-    return [b for b in range(TABLE_LOW, TABLE_HIGH + 1)
-            if b not in RESERVED_SOURCE]
-
-
-def assign(symbols: list[str], slots: dict[str, int]) -> dict[str, int]:
+def assign(symbols: list[str], slots: dict[str, int],
+           converter: Converter) -> dict[str, int]:
     """Source byte per symbol, checked against the converter's reach."""
-    free = free_source_bytes()
+    free = converter.free_source_bytes()
     if len(symbols) > len(free):
         raise SystemExit(
             f"{len(symbols)} class symbols need a source byte; {len(free)} are "
-            f"free in {TABLE_LOW:#x}..{TABLE_HIGH:#x}")
+            f"free in {converter.low:#x}..{converter.high:#x}")
     out: dict[str, int] = {}
     for symbol, byte in zip(symbols, free):
         slot = slots.get(symbol)
@@ -162,12 +310,62 @@ def assign(symbols: list[str], slots: dict[str, int]) -> dict[str, int]:
 
 
 def patch_table(out: bytearray, text_address: int, encoding: dict[str, int],
-                slots: dict[str, int]) -> int:
+                slots: dict[str, int], converter: Converter) -> int:
     for symbol, byte in encoding.items():
         value = converter_value(slots[symbol])
-        offset = TABLE - text_address + EXE_HEADER + byte * 2
-        struct.pack_into("<H", out, offset, value)
+        struct.pack_into("<H", out, converter.cell_offset(byte, text_address),
+                         value)
     return len(encoding)
+
+
+def drawn_slots(pool: bytes, exe: bytes, text_address: int,
+                converter: Converter) -> list[int]:
+    """The plane slots one encoded pool string ends up drawing.
+
+    The converter's own arithmetic, then the interpreter's: a value under
+    `0x100` is one byte and names slot `value - 0xa`, and a larger one leaves
+    as a lead byte and a low byte that the interpreter turns back into
+    `236 + (lead - 0xf7) * 255 + low`. Running it on the executable this build
+    just wrote is what proves the table reaches the glyphs the names were
+    planned in, for each game separately.
+    """
+    out: list[int] = []
+    for byte in pool:
+        if not converter.low <= byte <= converter.high:
+            raise SystemExit(f"pool byte {byte:#x} is outside the table")
+        if byte in converter.reserved:
+            raise SystemExit(f"pool byte {byte:#x} indexes a reserved cell")
+        cell, = struct.unpack_from(
+            "<H", exe, converter.cell_offset(byte, text_address))
+        value = cell + GLYPH_FIRST
+        if value < 0x100:
+            out.append(value - GLYPH_FIRST)
+        else:
+            lead = (value >> 8) + ESCAPE_LEAD
+            out.append(236 + (lead - ESCAPE_LEAD) * 255 + (value & 0xFF))
+    return out
+
+
+def check_live_spans(exe: bytes, text_address: int,
+                     converter: Converter) -> None:
+    """Refuse a live span the game does not actually read from outside.
+
+    The spans are the reason a third of the table is off limits, so a wrong
+    one costs cells at best and corrupts data at worst. Each is confirmed the
+    same way it was found: some `lui`/`addiu` pair outside the converter builds
+    its address.
+    """
+    from langrisser.l12_uistrings import pointer_references
+
+    text_size = struct.unpack_from("<I", exe, 0x1C)[0]
+    refs = pointer_references(exe, text_address, text_size)
+    for start, _ in converter.live:
+        outside = [site for site in refs.get(start, [])
+                   if not converter.address <= site < converter.address + 0x200]
+        if not outside:
+            raise SystemExit(
+                f"no code outside the converter builds {start:#x}; the live "
+                f"span in the release layout does not match this executable")
 
 
 def patch_classes(exe: bytes, release, game: str, lang, assignments: Path):
@@ -177,42 +375,50 @@ def patch_classes(exe: bytes, release, game: str, lang, assignments: Path):
     out = bytearray(exe)
     text_address = struct.unpack_from("<I", exe, 0x18)[0]
     layout = base.load_layout(release, game)
+    converter = read_converter(exe, text_address, layout.converter,
+                               layout.table_live)
+    check_live_spans(exe, text_address, converter)
     sources, pointers = base._source_strings(exe, text_address, layout)
     targets = base._target_strings(sources, lang)
     slots = read_slots(assignments)
-    _, pairs = class_units(lang, exe, release, game)
-    units = sorted({u for t in targets for u in tile(t, pairs)})
-    encoding = assign(units, slots)
+    celled = plan_cells(targets)
+    units = sorted({u for cells in celled.values() for u in cells})
+    encoding = assign(units, slots, converter)
 
-    celled = {t: tile(t, pairs) for t in set(targets)}
-    over = [t for t, cells in celled.items() if len(cells) > FIELD_CELLS]
-    if over:
-        raise SystemExit(
-            f"{len(over)} class names still exceed {FIELD_CELLS} cells, "
-            f"longest {max(over, key=lambda t: len(celled[t]))!r}")
     encoded = {t: bytes(encoding[u] for u in cells) + b"\0"
                for t, cells in celled.items()}
     locations = base._pack_encoded(out, encoded, text_address, layout)
     for index, target in enumerate(targets):
         struct.pack_into("<I", out, layout.pointer_table + index * 4,
                          locations[target])
+    written = patch_table(out, text_address, encoding, slots, converter)
+
+    # Read the executable back the way the game will: follow each pointer,
+    # convert the bytes it finds with the table just written, and require the
+    # plane slots to be the ones the layout was planned in.
     for index, target in enumerate(targets):
         address, = struct.unpack_from("<I", out,
                                       layout.pointer_table + index * 4)
         offset = base._file_offset(address, text_address)
-        expected = encoded[target]
-        if out[offset:offset + len(expected)] != expected:
-            raise SystemExit(f"class {index} failed the pool round trip")
-    written = patch_table(out, text_address, encoding, slots)
+        end = out.index(0, offset)
+        wanted = [slots[cell] for cell in celled[target]]
+        drawn = drawn_slots(bytes(out[offset:end]), bytes(out),
+                            text_address, converter)
+        if drawn != wanted:
+            raise SystemExit(
+                f"class {index} ({target!r}) draws slots {drawn}, not {wanted}")
 
     longest = max((len(celled[t]) for t in set(targets)), default=0)
     return bytes(out), {
         "translated": True,
-        "scheme": "converter table 0x80077eb8, plane path",
+        "scheme": (f"converter {converter.address:#x}, "
+                   f"table {converter.table:#x}, plane path"),
         "units": len(units),
-        "pairs": sorted(pairs),
+        "pairs": sorted({u for u in units if len(u) == 2}),
         "table_entries_written": written,
         "unique_strings": len({t for t in targets if t}),
         "longest_name_cells": longest,
-        "source_byte_range": f"{TABLE_LOW:#x}..{TABLE_HIGH:#x} minus 0x47",
+        "source_byte_range": (
+            f"{converter.low:#x}..{converter.high:#x} minus "
+            + ", ".join(f"{b:#x}" for b in sorted(converter.reserved))),
     }
