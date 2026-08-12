@@ -514,7 +514,7 @@ reused occupied glyph before writing the asset.
 The source-byte allocator intersects the converter's free cells with the
 default branch of all three small-font decoders. It excludes the converter's
 live `0x74..0x83` data, release-specific decoder interceptions, and every byte
-used by the preserved native `オープニング` / `エンディング` labels. The
+used by the preserved native `オープニング` / `エンディング` labels.
 Each converter-table entry assigned to the codebook carries two values: the
 low byte is the 12x12 `FONT.DAT` slot and the high byte is the 8x8 asset-`#0`
 slot. The large converter's indexed `lhu` is changed to `lbu`, so it consumes
