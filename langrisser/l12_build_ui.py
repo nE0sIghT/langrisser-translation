@@ -26,7 +26,8 @@ from langrisser import imgdat
 from langrisser.game import add_game_args, game_from_args
 from langrisser.l12_class_plane import patch_classes
 from langrisser.l12_uistrings import (SPACE_CODE, decode, harvest,
-                                      load_exe, load_ui_charmap)
+                                      load_exe, load_ui_charmap,
+                                      pointer_references)
 from langrisser.project import add_language_args, language_from_args
 from langrisser.release import add_release_args, release_from_args
 
@@ -139,7 +140,8 @@ def listed_codes(data: bytes) -> set[int]:
 
 
 def plan_codes(pack: dict[str, str], charmap: dict[int, str],
-               strings, data: bytes) -> tuple[dict[str, int], list[str]]:
+               strings, data: bytes,
+               live=None) -> tuple[dict[str, int], list[str]]:
     """Assign a character code to every cell of Russian the pack asks for."""
     wanted: list[str] = []
     values = [pack.get(decode(s.codes, charmap)) for s in strings]
@@ -165,9 +167,18 @@ def plan_codes(pack: dict[str, str], charmap: dict[int, str],
     # those was tried and the screens that read them - the commander list, the
     # shop's heading, the load menu - came back in Japanese or in fragments,
     # so whatever reads those runs is live and they are off limits.
+    #
+    # What a code may be released against is the *wide* harvest, not the one
+    # this pack translates from. The narrow harvest keeps only strings a
+    # function classified as text-drawing reaches, and that classifier is
+    # incomplete: a string it rejects is still drawn, and handing its codes out
+    # redraws live Japanese as Russian. So releasing is judged against every
+    # string the scan can decode at all, and only translating is judged against
+    # the strings we are confident are drawn.
     highest = max(FONT_ASSETS) + CODES_PER_ASSET
     blank = [c for c in range(1, highest) if c not in charmap and c != SPACE_CODE]
-    kept = {c for s in strings if decode(s.codes, charmap) not in pack
+    kept = {c for s in (live if live is not None else strings)
+            if decode(s.codes, charmap) not in pack
             for c in s.codes}
     kept.update(c for c, ch in charmap.items() if ch.isascii())
     kept.update({0, SPACE_CODE})
@@ -206,12 +217,13 @@ def main() -> None:
     pack = read_pack(lang.root / "ui_strings.tsv")
     exe_path = Path(args.exe)
     strings = harvest(exe_path)
+    live = harvest(exe_path, drawn_only=False)
     if not pack:
         print(f"{game.code}: no UI strings translated")
         pack = {}
 
     data, t_addr, _ = load_exe(exe_path)
-    assignment, wanted = plan_codes(pack, charmap, strings, data)
+    assignment, wanted = plan_codes(pack, charmap, strings, data, live)
     out = bytearray(data)
     written = 0
     for source in strings:
@@ -226,6 +238,11 @@ def main() -> None:
         encoded = bytes(SPACE_CODE if not c.strip() else assignment[c] for c in cells)
         out[source.file_offset:source.file_offset + len(encoded)] = encoded
         written += 1
+    # A record given by offset is not bounded by anything the scan can see, so
+    # the one thing that can be checked is whether it swallows the datum next
+    # to it: a byte some other `lui`/`addiu` pair names belongs to that code,
+    # not to this label. That is how the unit card lost the `L` of `LV`.
+    named = pointer_references(data, t_addr, len(data) - EXE_HEADER)
     for key, value in pack.items():
         record = explicit_record(key)
         if record is None:
@@ -235,6 +252,13 @@ def main() -> None:
         if len(cells) != length:
             raise SystemExit(f"{key} holds {length} characters, "
                              f"the pack gives {len(cells)}")
+        inside = [a for a in range(t_addr + offset - EXE_HEADER + 1,
+                                   t_addr + offset - EXE_HEADER + length)
+                  if a in named]
+        if inside:
+            raise SystemExit(
+                f"{key} covers {', '.join(f'{a:#x}' for a in inside)}, which "
+                f"other code points at; shorten the record")
         out[offset:offset + length] = bytes(
             SPACE_CODE if not c.strip() else assignment[c] for c in cells)
         written += 1
@@ -264,13 +288,11 @@ def main() -> None:
     if len(rebuilt) > len(archive):
         raise SystemExit("redrawn font does not fit the archive")
 
-    # Class names are not translated. The scheme this used to run - a private
-    # alphabet in IMG asset #0 reached by patching the small-font decoders -
-    # was aimed at the wrong renderer: the unit card draws its class from the
-    # 12x12 plane through the converter at 0x800168e8, and never samples asset
-    # #0 at all. Running it put garbage on the card, so it stays off until an
-    # encoding is designed for the path the card actually uses. The reasoning
-    # is in docs/L1_2_DISC_FORMAT.md and the tracker in work/l1-2/PLAN.md.
+    # Class names go through the plane, not the small font: the unit card
+    # converts its pool string into script codes and draws them from the 12x12
+    # plane, so the translation is a table of plane slots and needs the slot
+    # assignment this build drew with. Without it there is nothing to point at
+    # and the pool is left in Japanese. The path is in docs/L1_2_DISC_FORMAT.md.
     class_report = {"translated": False, "reason": "no --assignments given"}
     if args.assignments:
         patched_exe, class_report = patch_classes(

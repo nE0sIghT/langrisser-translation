@@ -81,20 +81,37 @@ def pointer_references(data: bytes, t_addr: int, t_size: int) -> dict[int, list[
     return refs
 
 
-def read_string(data: bytes, t_addr: int, address: int, limit: int) -> tuple[int, ...] | None:
+def read_string(data: bytes, t_addr: int, address: int, limit: int,
+                named: frozenset[int] = frozenset()) -> tuple[int, ...] | None:
+    """The codes at `address`, stopping at a terminator or at the next datum.
+
+    Character code 0 is `ア`, so a run of labels cannot be null-terminated and
+    the engine reads fixed lengths instead — which means a NUL is not a
+    reliable end. A byte some other `lui`/`addiu` pair names is: whatever else
+    the executable points at is a datum of its own, not the tail of this one.
+
+    `LANG1.EXE` shows why it matters. The unit command menu is twelve
+    unterminated cells at `0x80010314`, and the byte after them, `0x0A`, is a
+    one-character string of its own that `0x8002f44c` copies onto the stack —
+    the `L` of the card's `LV`, which is the small font's cell `0x0A` and not
+    the tile font's `指` at all. Reading to the NUL swallowed it into the menu,
+    and translating the menu then overwrote it.
+    """
     offset = address - t_addr + EXE_HEADER
     if not 0 <= offset < len(data):
         return None
     codes: list[int] = []
     while offset < len(data) and len(codes) <= 256:
+        if codes and t_addr + offset - EXE_HEADER in named:
+            break
         byte = data[offset]
         if byte == TERMINATOR:
-            return tuple(codes) if len(codes) >= MIN_LENGTH else None
+            break
         if byte > limit:
             return None
         codes.append(byte)
         offset += 1
-    return None
+    return tuple(codes) if len(codes) >= MIN_LENGTH else None
 
 
 TILE_BASE = 0x100
@@ -170,8 +187,10 @@ def harvest(path: Path, drawn_only: bool = True) -> list[UiString]:
     starts, _ = call_graph(data, t_addr, t_size)
     drawing = text_drawing_functions(data, t_addr, t_size) if drawn_only else None
     found: dict[int, UiString] = {}
-    for target, sites in pointer_references(data, t_addr, t_size).items():
-        codes = read_string(data, t_addr, target, limit)
+    references = pointer_references(data, t_addr, t_size)
+    named = frozenset(references)
+    for target, sites in references.items():
+        codes = read_string(data, t_addr, target, limit, named)
         if codes is None:
             continue
         if drawing is not None:
