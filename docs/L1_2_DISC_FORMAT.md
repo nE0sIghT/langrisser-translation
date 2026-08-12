@@ -512,8 +512,10 @@ decodes the routine in the executable in front of it — the `lui`/`addiu` pair
 that builds the table, the two `sltiu` bounds that give `0x3A..0xB0`, and every
 `addiu $v0, $zero, imm` a `bne` compares the source byte with — and refuses to
 write anything it cannot recognise. The release layout supplies only the
-converter's address and the spans inside its table that other code reads. Each
-span is checked at both ends — its start because some `lui`/`addiu` outside the
+converter's address and the spans inside its table that other code reads —
+the destination buffer's capacity is not recorded but followed through `$a1`
+at every call site on each build, and comes out at 24 bytes in both games.
+Each span is checked at both ends — its start because some `lui`/`addiu` outside the
 converter builds it, its end because the second of the two `u16` arrays it
 covers closes on `0x7FFF` — and compared with the original once more after the
 table is written.
@@ -664,7 +666,8 @@ Two properties govern a translation:
   the 36 the pack spends. Neither rule is a proof of freedom — a code named
   through `$gp`, an index or a table this scan does not model would still slip
   through — so the budget is spent knowing it rests on an incomplete inventory,
-  and the build reports which Japanese glyphs it overwrote. `l12_build_ui` does the
+  and the build reports the released codes, which of them it overwrote, and
+  what is left spare. `l12_build_ui` does the
   assignment, redraws the font assets and rewrites the executables.
 
 Two earlier readings of these screens were wrong and are withdrawn: that they

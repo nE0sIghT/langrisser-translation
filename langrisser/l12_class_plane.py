@@ -349,6 +349,77 @@ def drawn_slots(pool: bytes, exe: bytes, text_address: int,
 SENTINEL = 0x7FFF       # closes the second array in a live span
 
 
+def buffer_capacity(exe: bytes, text_address: int, converter: int) -> int:
+    """The smallest destination any caller gives the converter, in bytes.
+
+    The converter writes into a buffer its caller supplies and bounds-checks
+    nothing, so this number is the only thing standing between a long name and
+    the caller's other locals. It is **derived, not recorded**: a figure
+    measured once for one game and written down is exactly the kind of claim
+    that was wrong about the converter's own address.
+
+    Every caller reaches it through one wrapper. For each call site, the stack
+    offset in `$a1` is followed through the enclosing function - `addiu $aX,
+    $sp, n` and register copies - and the buffer runs from there to the next
+    stack offset the function touches. If any site does not resolve, the build
+    stops rather than assume the rest are representative.
+    """
+    from langrisser.l12_uistrings import call_graph, enclosing
+
+    text_size = struct.unpack_from("<I", exe, 0x1C)[0]
+    words = struct.unpack_from(f"<{text_size // 4}I", exe, EXE_HEADER)
+    starts, _ = call_graph(exe, text_address, text_size)
+
+    def target(index: int) -> int:
+        return (((text_address + index * 4 + 4) & 0xF0000000)
+                | ((words[index] & 0x3FFFFFF) << 2))
+
+    jals = [text_address + i * 4 for i, word in enumerate(words)
+            if word >> 26 == 3 and target(i) == converter]
+    if len(jals) != 1:
+        raise SystemExit(f"{len(jals)} calls to the converter {converter:#x}, "
+                         f"expected one wrapper")
+    wrapper = enclosing(starts, jals[0])
+    sites = [text_address + i * 4 for i, word in enumerate(words)
+             if word >> 26 == 3 and target(i) == wrapper]
+    if not sites:
+        raise SystemExit(f"nothing calls the pool wrapper {wrapper:#x}")
+
+    smallest = None
+    for site in sites:
+        function = enclosing(starts, site)
+        after = starts.index(function) + 1
+        end = starts[after] if after < len(starts) else text_address + text_size
+        frame: dict[int, int] = {29: 0}
+        touched: set[int] = set()
+        for address in range(function, min(site + 8, end), 4):
+            word = words[(address - text_address) // 4]
+            op, rs, rt, rd = (word >> 26, (word >> 21) & 31,
+                              (word >> 16) & 31, (word >> 11) & 31)
+            if op == 0x09 and rs == 29 and rt != 29:       # addiu rX, $sp, n
+                frame[rt] = word & 0xFFFF
+                touched.add(word & 0xFFFF)
+            elif op == 0 and word & 0x3F == 0x21:          # addu rd, rs, rt
+                source = rs if rt == 0 else rt if rs == 0 else None
+                if source in frame:
+                    frame[rd] = frame[source]
+                else:
+                    frame.pop(rd, None)
+            elif op == 0x09 and rt in frame:
+                frame.pop(rt, None)
+            if op in (0x20, 0x21, 0x23, 0x24, 0x25, 0x28, 0x29, 0x2B) and rs == 29:
+                touched.add(word & 0xFFFF)
+        buffer = frame.get(5)                              # $a1, the destination
+        above = [o for o in sorted(touched) if buffer is not None and o > buffer]
+        if buffer is None or not above:
+            raise SystemExit(
+                f"the destination of the converter call at {site:#x} does not "
+                f"resolve to a stack buffer; its capacity is unknown")
+        capacity = above[0] - buffer
+        smallest = capacity if smallest is None else min(smallest, capacity)
+    return smallest
+
+
 def check_live_spans(exe: bytes, text_address: int,
                      converter: Converter) -> None:
     """Refuse a live span this executable does not agree with, at both ends.
@@ -390,6 +461,7 @@ def patch_classes(exe: bytes, release, game: str, lang, assignments: Path):
     converter = read_converter(exe, text_address, layout.converter,
                                layout.table_live)
     check_live_spans(exe, text_address, converter)
+    capacity = buffer_capacity(exe, text_address, converter.address)
     sources, pointers = base._source_strings(exe, text_address, layout)
     targets = base._target_strings(sources, lang)
     slots = read_slots(assignments)
@@ -407,10 +479,10 @@ def patch_classes(exe: bytes, release, game: str, lang, assignments: Path):
         length = 1 + sum(
             1 if converter_value(slots[cell]) + GLYPH_FIRST < 0x100 else 2
             for cell in cells)
-        if length > layout.buffer_bytes:
+        if length > capacity:
             raise SystemExit(
                 f"{target!r} converts to {length} bytes and the tightest call "
-                f"site gives it {layout.buffer_bytes}")
+                f"site gives it {capacity}")
     locations = base._pack_encoded(out, encoded, text_address, layout)
     for index, target in enumerate(targets):
         struct.pack_into("<I", out, layout.pointer_table + index * 4,
@@ -446,6 +518,7 @@ def patch_classes(exe: bytes, release, game: str, lang, assignments: Path):
         "table_entries_written": written,
         "unique_strings": len({t for t in targets if t}),
         "longest_name_cells": longest,
+        "buffer_bytes": capacity,
         "source_byte_range": (
             f"{converter.low:#x}..{converter.high:#x} minus "
             + ", ".join(f"{b:#x}" for b in sorted(converter.reserved))),

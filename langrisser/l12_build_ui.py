@@ -141,7 +141,8 @@ def listed_codes(data: bytes) -> set[int]:
 
 def plan_codes(pack: dict[str, str], charmap: dict[int, str],
                strings, data: bytes,
-               t_addr: int) -> tuple[dict[str, int], list[str], list[int]]:
+               t_addr: int) -> tuple[dict[str, int], list[str],
+                                     list[int], list[int]]:
     """Assign a character code to every cell of Russian the pack asks for."""
     wanted: list[str] = []
     values = [pack.get(decode(s.codes, charmap)) for s in strings]
@@ -203,7 +204,7 @@ def plan_codes(pack: dict[str, str], charmap: dict[int, str],
             f"{len(wanted)} cells need a character code; {len(blank)} cells are "
             f"blank and {len(released)} are released by this pack - "
             f"{len(free)} in all. Shorten or drop strings in ui_strings.tsv")
-    return {cell: free[i] for i, cell in enumerate(wanted)}, wanted, released
+    return {cell: free[i] for i, cell in enumerate(wanted)}, wanted, released, blank
 
 
 def main() -> None:
@@ -235,8 +236,8 @@ def main() -> None:
         pack = {}
 
     data, t_addr, _ = load_exe(exe_path)
-    assignment, wanted, released = plan_codes(pack, charmap, strings, data,
-                                              t_addr)
+    assignment, wanted, released, blank = plan_codes(pack, charmap, strings,
+                                                     data, t_addr)
     out = bytearray(data)
     written = 0
     for source in strings:
@@ -321,12 +322,15 @@ def main() -> None:
                 "translated_strings": written,
                 "allocated_characters": len(wanted),
                 "font_assets": sorted(payloads),
-                # Which Japanese glyphs this build overwrote, so the one part
-                # of the scheme that rests on an incomplete scan is visible
-                # rather than buried: if a screen comes back wrong, it is one
-                # of these.
-                "released_codes": [[c, charmap[c]] for c in released
-                                   if c in set(assignment.values())],
+                # The one part of the scheme resting on a scan that cannot be
+                # exhaustive, itemised rather than buried: if a screen comes
+                # back wrong, its glyph is in `overwritten`.
+                "released_codes": {
+                    "available": [[c, charmap[c]] for c in released],
+                    "overwritten": [[c, charmap[c]] for c in released
+                                    if c in set(assignment.values())],
+                    "spare": len(blank) + len(released) - len(wanted),
+                },
             },
             "classes": class_report,
         }
