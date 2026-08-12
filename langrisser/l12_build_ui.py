@@ -26,8 +26,8 @@ from langrisser import imgdat
 from langrisser.game import add_game_args, game_from_args
 from langrisser.l12_class_plane import patch_classes
 from langrisser.l12_uistrings import (SPACE_CODE, code_runs, decode, harvest,
-                                      load_exe, load_ui_charmap,
-                                      pointer_references)
+                                      immediate_codes, load_exe,
+                                      load_ui_charmap, pointer_references)
 from langrisser.project import add_language_args, language_from_args
 from langrisser.release import add_release_args, release_from_args
 
@@ -185,6 +185,7 @@ def plan_codes(pack: dict[str, str], charmap: dict[int, str],
     kept.update(c for c, ch in charmap.items() if ch.isascii())
     kept.update({0, SPACE_CODE})
     kept.update(listed_codes(data))
+    kept.update(immediate_codes(data, t_addr, len(data) - EXE_HEADER, charmap))
     released = [c for c in sorted(charmap) if c not in kept]
     free = blank + released
     if len(wanted) > len(free):

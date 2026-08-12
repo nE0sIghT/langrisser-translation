@@ -155,9 +155,41 @@ def code_runs(data: bytes, t_addr: int, t_size: int,
             offset += 1
         while codes and codes[-1] == TERMINATOR:
             codes.pop()
-        if len(codes) >= MIN_LENGTH:
+        # A run of one still names a code. `MIN_LENGTH` is a filter for text
+        # worth translating, and this is not that question: the L of the unit
+        # card's LV is a one-byte string, and dropping single bytes here would
+        # be the same mistake in a new place.
+        if codes:
             runs.append((address, tuple(codes)))
     return runs
+
+
+def immediate_codes(data: bytes, t_addr: int, t_size: int,
+                    charmap: dict[int, str]) -> set[int]:
+    """Character codes a text-drawing function loads as a constant.
+
+    Pointers are not the only way to name a glyph. A routine can build the
+    label in registers and never store it anywhere a scan can see, and the
+    shop's heading does exactly that - `0x8003765c` calls the writer six times
+    with `a3 = 0..5`. Nothing recovers those codes from the data, so they are
+    read off the instructions instead: any `addiu`/`ori` of a small constant
+    from `$zero`, in a function that reaches the character writer.
+
+    The register is not restricted. Narrowing to `$a0..$a3` assumes the value
+    goes straight out as an argument, and one L1 code survives that assumption
+    and not this one, which is the whole reason for preferring it.
+    """
+    starts, _ = call_graph(data, t_addr, t_size)
+    drawing = text_drawing_functions(data, t_addr, t_size)
+    words = struct.unpack_from(f"<{t_size // 4}I", data, EXE_HEADER)
+    out: set[int] = set()
+    for index, word in enumerate(words):
+        if word >> 26 not in (0x09, 0x0D) or (word >> 21) & 31:
+            continue                                  # addiu/ori rX, $zero, i
+        value = word & 0xFFFF
+        if value in charmap and enclosing(starts, t_addr + index * 4) in drawing:
+            out.add(value)
+    return out
 
 
 TILE_BASE = 0x100
