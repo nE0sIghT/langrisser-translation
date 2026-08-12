@@ -130,7 +130,28 @@ chance.
 The unit card's name and class are drawn from this plane, not from the tile
 font and not from the small font in `IMG.DAT` asset `#0`. The stat block beside
 them (`LV`, `AT`, `DF`, `MP` and its digits) is the small font, on an
-eight-pixel pitch against the plane's twelve.
+eight-pixel pitch against the plane's twelve. Its letters are the first row of
+asset `#0`, matched pixel for pixel out of an unpatched framebuffer: cell `0x01`
+is `A`, `0x02` `T`, `0x03` `D`, `0x04` `F`, `0x05` `M`, `0x06` `P`, `0x07` `V`,
+`0x08` `H`, `0x09` `P`, `0x0A` `L`. So `LV` is the pair `0x0A 0x07` and `HP` the
+pair `0x08 0x09` — the row is not in label order, and each label is two
+independent cells.
+
+**Those cells are named one byte at a time, from anywhere in the data.** The
+`L` is a one-character string at `0x80010320` in `LANG1.EXE` — the byte `0x0A`
+and a NUL — which `0x8002f44c` copies onto the stack before the card is drawn.
+It sits immediately after the twelve unterminated cells of the unit command
+menu at `0x80010314`, so a scan that reads to the next NUL swallows it into
+that menu and reads thirteen cells where there are twelve. Translating the menu
+then overwrote it, and the card drew asset `#0` cell `0x70` — two dots — in
+place of the `L`.
+
+This is a general hazard on this disc, not one bad byte: labels are stored as
+fixed-length runs that cannot be null-terminated, because character code 0 is
+`ア`. The rule the build follows is that **a harvested string ends at the next
+address any `lui`/`addiu` pair names**, since whatever else the executable
+points at is a datum of its own. Records addressed by offset are checked the
+same way and refused if they cover a named byte.
 
 Read out of `work/vram_ledin_jp.bin`, an unpatched capture of the pre-battle
 screen, the class label `ファイター` is plane slots 27, 75, 1, 15, 74 and the
@@ -172,10 +193,10 @@ boundaries, one at the writer and one at the reader:
 | `0x20` | `0x54` |
 | `0x30` | `0x5E` |
 | other below `0x3A` | `byte + 0x24` |
-| `0x47` | `0x1D0` |
-| `0x3A`–`0xB0` | `u16` table at `0x80077eb8`, index `byte * 2` |
+| `0x47` (L1 only) | `0x1D0` |
+| `0x3A`–`0xB0` | `u16` table at `0x80077eb8` (L2: `0x800763b8`), index `byte * 2` |
 | `0xB1`–`0xD6` | katakana, combined with a following `0xDE`/`0xDF` for voicing |
-| `0xD7` and above | `u8` table at `0x80077f45` |
+| `0xD7` and above | `u8` table at `0x80077f45` (L2: `0x80076445`) |
 
 Two entries confirm the `u16` table directly: byte `0xA7` yields slot 75 (`ァ`)
 and byte `0xB0` yields slot 74 (`ー`), matching the pixels above.
@@ -453,15 +474,68 @@ and passes the result to `0x80033640`, which reaches the script interpreter
 through `0x800331e0 -> 0x80015c20 -> 0x80015bd0`. It therefore ends on the same
 12x12 plane the card uses.
 
-**Which screen each path serves has not been established**, and none of them is
-a proven path for the class name on the unit card.
+**Which screen each path serves has not been established** by static reading
+alone, but two are now visible in a patched run: the mercenary-hire and
+equipment screens draw the class name **twice**, once through the plane, where
+it reads correctly, and once through a `byte - 0x35` small-font decoder, where
+the same bytes land on occupied 8x8 slots and come out as six cells of garbage.
+So a translated pool serves the plane path and breaks the small-font paths, and
+the two cannot both be right until those decoders take a branch of their own.
 
 **How the card's class names are translated.** The converter's own table is
 the whole mechanism, and no instruction is patched. For a source byte in
-`0x3A..0xB0` it reads a `u16` at `0x80077eb8 + byte * 2` and adds ten, so the
-map from source byte to plane slot is data. Both original corpora use exactly
-one byte of that range, `0x47`, leaving 73 free against the 61 symbols the
-Russian class names need.
+`0x3A..0xB0` it reads a `u16` at `table + byte * 2` and adds ten, so the map
+from source byte to plane slot is data. The class pool is rewritten whole, so
+its own bytes are free to reassign.
+
+**The two games share the design and nothing else.** Each has its own
+converter and its own table, and they sit `0x1B00` apart:
+
+| | L1 | L2 |
+| --- | --- | --- |
+| converter | `0x800168E8` | `0x800169C0` |
+| `u16` table, `0x3A..0xB0` | `0x80077EB8` | `0x800763B8` |
+| `u8` table, `0xD7` and above | `0x80077F45` | `0x80076445` |
+| voicing pairs, 21 and 5 | `0x80077FC0`, `0x80077FEC` | `0x800764C0`, `0x800764EC` |
+| block read from outside | `0x80077FA0..0x80077FBF` | `0x800764A0..0x800764BF` |
+| `0x47` answered before the table | yes | **no** |
+
+The last row is not a detail: in L1 the converter returns `0x1D0` for `0x47`
+without ever reading the cell, so a symbol assigned there draws the wrong
+glyph, and in L2 that branch does not exist and the cell is ordinary. Applying
+either game's addresses to the other writes glyph codes over unrelated data and
+leaves the real table untouched, which is exactly what happened to L2 between
+`25301a8` and `3c2a2ba`.
+
+So the build does not carry these numbers. `l12_class_plane.read_converter`
+decodes the routine in the executable in front of it — the `lui`/`addiu` pair
+that builds the table, the two `sltiu` bounds that give `0x3A..0xB0`, and every
+`addiu $v0, $zero, imm` a `bne` compares the source byte with — and refuses to
+write anything it cannot recognise. The release layout supplies only the
+converter's address and the spans inside its table that other code reads, and
+the build confirms each span by finding an `lui`/`addiu` for it outside the
+converter.
+
+What that leaves free is `0x3A..0xB0` minus the block another function reads —
+`0x80077FA0..0x80077FBF`, two arrays of eight `u16` ending in the sentinel
+`0x7FFF` that `0x8001452c` block-copies out with `lwl`/`lwr`, which is bytes
+`0x74..0x83` — minus `0x47` in L1: **102 cells in L1 and 103 in L2**, against
+the 97 symbols the Russian class names need in L1 and 94 in L2.
+
+The voicing tables at `0x80077FC0` and `0x80077FEC` lie inside the table's span
+too, at bytes `0x84..0x98` and `0x9A..0x9E`, and the build *does* hand those
+cells out. They are read only for a source byte of `0xB1` or more followed by
+`0xDE`/`0xDF`, and every byte the rewritten pool contains is a table index of
+`0xB0` or less. The build proves that rather than assuming it: after writing,
+it follows every pointer, converts the bytes it finds with the table it just
+wrote, and requires the plane slots to be the ones the layout was planned in.
+
+Two further branches of the same converter are mappable and currently unused:
+the `u8` table (L1 `0x8007801C..0x80078044`, indexed `0x80077F45 + byte` for
+`0xD7` and above), whose 32 free cells reach any slot up to 236; and the
+arithmetic branch below `0x3A`, where the slot is `byte + 0x24`, so 56 free
+bytes address slots 37..93 at fixed positions. Neither is needed at the
+present unit count.
 
 Two limits shape the encoding, and the build enforces both:
 
@@ -479,6 +553,19 @@ Worked through the built executable, the pool's `3f 66 5d 6e` becomes codes
 the card's frame stands at x≈256, so an eleventh character runs past it: 33 of
 the 131 Russian class names in L1 are too long as written.
 
+**Long names are fitted with pair glyphs, a whole word at a time.** A cell may
+hold two letters drawn into one 12x12 tile, the way the script's own text does.
+The build gives each name the layout that introduces the fewest new pairs, but
+under one rule: a word is drawn either wholly in pair cells or wholly in single
+ones, never both, so the letters never change density inside a word. A
+separator is its own single cell, which is what lets `Мастер меча` pair
+`Мастер` alone and come to eight cells. Pairing a word therefore needs an even
+number of letters; a name that is one odd word longer than the field cannot be
+laid out at all, and the build stops and names it rather than mixing densities.
+Two of them, `Крестоносец` and `Призыватель`, are shortened in
+`class_names.tsv` instead. Layouts are chosen per game, so a name shared by
+both discs may be split differently in each.
+
 The small-font screens are not covered by this. They decode the same bytes
 arithmetically, `byte - 0x35`, onto occupied small-font slots, so the class
 label on the equipment screen is wrong until those decoders are handled.
@@ -489,8 +576,8 @@ garbage, because the card never samples asset `#0`.
 
 Full terms come from each game's `names.csv`; shortened card forms live in
 `class_names.tsv`. The twelve-character ceiling those forms are held to is the
-tooling's own limit, not a measured width: how many cells the card field holds
-has not been established. Class identity and English fan-canon naming were
+tooling's own limit; the card field itself is ten cells, which pair glyphs
+bring twelve characters inside. Class identity and English fan-canon naming were
 cross-checked against the Saturn/PlayStation class charts at
 <https://www.langrisser.wiki/wiki/Langrisser_I_Class_Charts>,
 <https://www.langrisser.wiki/wiki/Langrisser_II_Class_Charts>, and the Fandom
@@ -500,11 +587,25 @@ Where a term is already shared with another translated game, the existing
 Russian project term takes precedence; an external disagreement must be
 resolved explicitly rather than silently changing that term.
 
-**Screens the engine typesets itself.** The title menu, the load screen, the
-world-map header `シナリオ　１`, the status bar `SCENARIO 1 TURN 0`, the
-pre-battle menu (`兵士配属`, `アイテム装備`, `指揮官配置`, `出撃`), the shop,
-the options screen and the unit command menu are all drawn with the tile font
-described above, not with `FONT.DAT`.
+**Screens the engine typesets itself.** The title menu, the world-map header
+`シナリオ　１`, the status bar `SCENARIO 1 TURN 0`, the pre-battle menu
+(`兵士配属`, `アイテム装備`, `指揮官配置`, `出撃`), the shop, the options
+screen and the unit command menu are all drawn with the tile font described
+above, not with `FONT.DAT`.
+
+**The pre-game load menu is not one of them**, though `LANG1.EXE` does hold
+`データがありません` at `0x800103c8` in tile-font codes. A RAM capture taken
+with that screen on display shows the patched Russian at that address and no
+occurrence anywhere in the two megabytes of the Japanese code sequence, while
+the screen keeps drawing Japanese — so that screen does not read that string.
+It does not use a font this repository has identified either: its `デ` is 16
+pixels wide and 14 tall on a 24-pixel line pitch and matches no glyph in
+`LANG1.IMG.DAT`, searched both as a flat 16 x 16 block and as the
+four-8 x 8-tile strip the tile font stores, over the 284 assets that decode.
+The serif `LOAD` plate above it matches nothing either. The screen is not out
+of reach — it draws `Проверка карты памяти` from this project's own text into a
+VRAM staging area at (864, 0) — but its producer is unidentified, and 61 of the
+345 assets still fail to decode.
 
 `0x8001c248(surface, x, y, code)` expands one character code into the four
 8 x 8 tiles at `code * 4 + 0x100`; four tiles in a row of the texture unfold
@@ -518,6 +619,14 @@ terminated by `0x00`, with **no offset table** — each is reached by a
 hard-coded `lui`/`addiu` pair, so `l12_uistrings` finds them by walking those
 pairs and keeping the ones a function that reaches the character writer refers
 to. Both executables carry the same sixteen.
+
+That last filter is a confidence test, not a fact: dropping it turns up 137
+decodable strings in `LANG1.EXE` against 18. Most of the difference is data
+that happens to decode, but the filter is not sound in either direction, so the
+build uses each harvest for what it is good for — **translating** only from the
+filtered set, **releasing** a character code only against the unfiltered one.
+A code any decodable string still names is never handed to Russian, which is
+what stops a pass from redrawing live Japanese.
 
 Character code 0 is `ア`, so a run of labels **cannot** be null-terminated
 and the engine reads fixed lengths instead. The pre-battle menu is one such

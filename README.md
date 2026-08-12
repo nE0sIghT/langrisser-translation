@@ -28,7 +28,7 @@ exactly one release there.
 | `l5-ps1-jp` | `l5` | `SLPS-01819`, disc B of the two-disc set | complete: PS1 PPF patch |
 | `l5-saturn-jp` | `l5` | `T-2509G` | complete: remastered BIN/CUE |
 | `l4-ps1-jp` | `l4` | `SLPS-01818`, disc A | base only: formats verified, font map derived, empty packs |
-| `l1-2-ps1-jp` | `l1`, `l2` | `SLPM 86798` | formats read, script round-trips, empty packs |
+| `l1-2-ps1-jp` | `l1`, `l2` | `SLPM 86798` | Russian script complete for both games; part of the UI still Japanese |
 
 Langrisser IV and V share a container family, described once as engine `l45`.
 Langrisser I & II run on their own, `l12`: the two share the `SCEN.DAT` chunk
@@ -42,8 +42,9 @@ patch outputs are not tracked.
 
 ## Patch Use
 
-Provide your own original Langrisser V disc image. The patch writes inside the
-data track only; the audio tracks and the `.cue` are unchanged.
+Provide your own original disc image for the game you are patching. The patch
+writes inside the data track only; the audio tracks and the `.cue` are
+unchanged.
 
 - If your dump keeps one file per track, patch the track 1 `.bin`.
 - If it is a single merged image, patch that: track 1 starts the file, so the
@@ -57,8 +58,10 @@ data track is not the one the patch was built against.
 
 Generated patch names:
 
-- `patches/langrisser_v_en.ppf` - English patch.
-- `patches/langrisser_v_ru.ppf` - Russian patch.
+- `patches/langrisser_v_en.ppf` - Langrisser V, English.
+- `patches/langrisser_v_ru.ppf` - Langrisser V, Russian.
+- `patches/langrisser_1_2_ru.ppf` - Langrisser I & II, Russian. One patch for
+  the whole disc: it carries both games.
 
 Verify release downloads against release `SHA256SUMS`.
 
