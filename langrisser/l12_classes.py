@@ -12,8 +12,9 @@ font in IMG.DAT asset 0.
 
 The class pool is also consumed by three 8x8-font decoders. Those decoders are
 shared with the executable's character-name pool, so both pools are planned and
-repacked atomically here. Their default arithmetic is replaced by a lookup in a
-release-specific code cave; unassigned inputs retain the original result.
+repacked atomically here. The converter's existing u16 table cell carries the
+12x12 slot in its low byte and the 8x8 slot in its high byte; all decoder code
+stays inside the original functions.
 """
 from __future__ import annotations
 
@@ -76,7 +77,6 @@ class ClassLayout:
     decoder_calls: tuple[tuple[int, tuple[int, ...]], ...]
     small_intercepted: frozenset[int]
     preserved_pointer_tables: tuple[int, ...]
-    code_cave: tuple[int, int]
 
 
 def load_layout(release: ReleasePack, game: str) -> ClassLayout:
@@ -120,7 +120,6 @@ def load_layout(release: ReleasePack, game: str) -> ClassLayout:
             _integer(value) for value in raw["small_font_intercepted_sources"]),
         preserved_pointer_tables=tuple(
             _integer(value) for value in raw["small_font_preserved_pointer_tables"]),
-        code_cave=tuple(map(_integer, raw["small_font_code_cave"])),
     )
 
 
@@ -490,74 +489,92 @@ def _jump(target: int) -> int:
     return 0x08000000 | ((target >> 2) & 0x03FFFFFF)
 
 
-def _lookup_hook(table: int, register: int, replay_move: bool) -> bytes:
+def _lookup_helper(table: int) -> bytes:
+    """Map `$a0` through the high byte of the shared converter cell."""
     high = (table + 0x8000) >> 16
     low = table & 0xFFFF
-    words: list[int] = []
-    if replay_move:
-        words.append(EXPECTED_MOVE_A1_S0)
-    words.extend((
+    words = (
+        0x00041040,                                   # sll v0,a0,1
         0x3C010000 | (high & 0xFFFF),                  # lui at, high(table)
-        (1 << 21) | (register << 16) | (1 << 11) | 0x21,  # addu at,at,r
-        (0x24 << 26) | (1 << 21) | (register << 16) | low, # lbu r,low(at)
-    ))
+        0x00220821,                                   # addu at,at,v0
+        (0x24 << 26) | (1 << 21) | (4 << 16) | low,  # lbu a0,low(at)
+        0x03E00008,                                   # jr ra
+        0,
+    )
     return struct.pack(f"<{len(words)}I", *words)
 
 
 def _patch_decoder_hooks(out: bytearray, original: bytes, text_address: int,
                          text_size: int, layout: ClassLayout,
-                         mapping: bytes) -> dict[str, object]:
-    start, end = layout.code_cave
-    loaded_end = EXE_HEADER + text_size
-    if (start % 4 or end % 4 or not EXE_HEADER <= start < end <= loaded_end):
-        raise SystemExit(
-            f"small-font code cave {start:#x}..{end:#x} is outside loaded text")
-    if any(original[start:end]):
-        raise SystemExit(f"small-font code cave {start:#x}..{end:#x} is not zero")
+                         table: int) -> dict[str, object]:
+    """Patch both a0 defaults and rewrite the private a3 decoder in place."""
     hook_entries = {entry for entry, _, _, _ in layout.decoder_hooks}
     call_entries = {entry for entry, _ in layout.decoder_calls}
     if hook_entries != call_entries:
         raise SystemExit("small-font hook and direct-call inventories disagree")
-    cave_address = text_address + start - EXE_HEADER
-    cursor = start
-    hook_addresses: list[int] = []
-    for entry, site, resume, register in layout.decoder_hooks:
-        replay = register == 7
-        body = _lookup_hook(0, register, replay)  # size is independent of table
-        hook_addresses.append(text_address + cursor - EXE_HEADER)
-        cursor += len(body) + 8                    # jump back plus delay nop
-    cursor = (cursor + 15) & ~15
-    table_offset = cursor
-    table_address = text_address + table_offset - EXE_HEADER
-    cursor += len(mapping)
-    if cursor > end:
-        raise SystemExit("small-font hooks and lookup table exceed code cave")
 
-    cursor = start
-    for (entry, site, resume, register), hook_address in zip(
-            layout.decoder_hooks, hook_addresses):
-        replay = register == 7
-        body = _lookup_hook(table_address, register, replay)
-        body += struct.pack("<II", _jump(resume), 0)
-        out[cursor:cursor + len(body)] = body
-        cursor += len(body)
+    a3 = [item for item in layout.decoder_hooks if item[3] == 7]
+    a0 = [item for item in layout.decoder_hooks if item[3] == 4]
+    if len(a3) != 1 or len(a0) != 2:
+        raise SystemExit("expected two a0 decoders and one a3 decoder")
+    a3_entry, a3_site, a3_resume, _ = a3[0]
+    if a3_site != a3_entry + 0xE0 or a3_resume != a3_entry + 0xEC:
+        raise SystemExit("a3 decoder layout no longer matches the inline rewrite")
+    helper_address = a3_entry + 0x84
+    loop_address = a3_entry + 0x30
+    rewrite_address = a3_entry + 0x44
+    epilogue_address = a3_entry + 0xFC
+    writer_word, = struct.unpack_from(
+        "<I", original, _file_offset(a3_resume, text_address))
+    if writer_word >> 26 != 3:
+        raise SystemExit(f"a3 writer at {a3_resume:#x} is no longer jal")
+    writer = _jal_target(writer_word, a3_resume)
+
+    table_high = (table + 0x8000) >> 16
+    table_low = table & 0xFFFF
+    inline = (
+        0x00071040,                                  # sll v0,a3,1
+        0x3C010000 | (table_high & 0xFFFF),          # lui at,high(table)
+        0x00220821,                                  # addu at,at,v0
+        (0x24 << 26) | (1 << 21) | (7 << 16) | table_low,
+        0x02202021,                                  # move a0,s1
+        0x02002821,                                  # move a1,s0
+        EXPECTED_A3_DELAY,                           # addiu a2,s2,1
+        0x0C000000 | ((writer >> 2) & 0x03FFFFFF),   # jal writer
+        0x26730001,                                  # addiu s3,s3,1
+        _jump(loop_address),
+        0x26100001,                                  # addiu s0,s0,1
+    )
+    rewrite_start = _file_offset(rewrite_address, text_address)
+    rewrite_end = _file_offset(epilogue_address, text_address)
+    # The NUL branch immediately before the rewrite must still target epilogue.
+    branch, delay = struct.unpack_from("<II", original, rewrite_start - 8)
+    displacement = branch & 0xFFFF
+    if displacement & 0x8000:
+        displacement -= 0x10000
+    branch_target = rewrite_address - 4 + displacement * 4
+    if branch >> 26 != 4 or branch_target != epilogue_address \
+            or delay != 0x26940001:
+        raise SystemExit("a3 decoder loop/NUL signature changed")
+    out[rewrite_start:rewrite_end] = bytes(rewrite_end - rewrite_start)
+    struct.pack_into(f"<{len(inline)}I", out, rewrite_start, *inline)
+    helper = _lookup_helper(table)
+    helper_offset = _file_offset(helper_address, text_address)
+    out[helper_offset:helper_offset + len(helper)] = helper
+
+    for entry, site, resume, register in a0:
         site_offset = _file_offset(site, text_address)
         actual, delay = struct.unpack_from("<II", original, site_offset)
-        expected = EXPECTED_MOVE_A1_S0 if replay else EXPECTED_DEFAULT_A0
-        expected_delay = EXPECTED_A3_DELAY if replay else EXPECTED_A0_DELAY
-        if (actual, delay) != (expected, expected_delay):
+        if (actual, delay) != (EXPECTED_DEFAULT_A0, EXPECTED_A0_DELAY):
             raise SystemExit(
                 f"decoder hook signature mismatch at {site:#x}: "
                 f"{actual:#010x}/{delay:#010x}")
-        if replay:
-            default, resume_word = struct.unpack_from("<II", original,
-                                                       site_offset + 8)
-            if default != EXPECTED_DEFAULT_A3 or resume_word >> 26 != 3:
-                raise SystemExit(f"decoder a3 tail changed at {site:#x}")
-        if ((site + 4) ^ hook_address) & 0xF0000000:
+        if resume != site + 8:
+            raise SystemExit(f"a0 decoder resume changed at {site:#x}")
+        if ((site + 4) ^ helper_address) & 0xF0000000:
             raise SystemExit(f"decoder hook at {site:#x} is outside jump region")
-        struct.pack_into("<I", out, site_offset, _jump(hook_address))
-    out[table_offset:table_offset + len(mapping)] = mapping
+        struct.pack_into("<I", out, site_offset,
+                         0x0C000000 | ((helper_address >> 2) & 0x03FFFFFF))
 
     words = struct.unpack_from(f"<{text_size // 4}I", original, EXE_HEADER)
     actual_calls: dict[int, list[int]] = {entry: [] for entry, _ in layout.decoder_calls}
@@ -573,9 +590,10 @@ def _patch_decoder_hooks(out: bytearray, original: bytes, text_address: int,
             raise SystemExit(
                 f"decoder {entry:#x} calls changed: "
                 f"{actual_calls[entry]} != {list(expected_sites)}")
-    return {"code_cave": [start, table_offset + len(mapping)],
-            "table": table_offset,
-            "hooks": hook_addresses}
+    return {"table": table - text_address + EXE_HEADER,
+            "a0_helper": helper_address,
+            "a0_sites": [site for _, site, _, _ in a0],
+            "a3_rewrite": [rewrite_address, epilogue_address]}
 
 
 def _repoint(out: bytearray, table: int, targets: tuple[str, ...],
@@ -650,9 +668,27 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
     _repoint(out, layout.pointer_table, plan.class_targets, class_locations)
     _repoint(out, layout.name_pointer_table, plan.name_targets, name_locations)
 
-    class_encoding = {unit: encoding[unit]
-                      for cells in plan.class_cells.values() for unit in cells}
-    plane.patch_table(out, text_address, class_encoding, slots, converter)
+    class_units = {unit for cells in plan.class_cells.values() for unit in cells}
+    for unit, source in encoding.items():
+        offset = converter.cell_offset(source, text_address)
+        low = out[offset]
+        if unit in class_units:
+            slot = slots[unit]
+            if slot > plane.SINGLE_MAX:
+                raise SystemExit(
+                    f"class unit {unit!r} uses slot {slot}; shared converter "
+                    f"cells require a slot <= {plane.SINGLE_MAX}")
+            low = slot
+        struct.pack_into("<H", out, offset, low | (small_slots[unit] << 8))
+    # The converter consumes only rewritten class-pool bytes. Read the plane
+    # slot from the low half of the shared cell; its high half belongs to 8x8.
+    lookup_offset = _file_offset(converter.lookup_load, text_address)
+    lookup_word, = struct.unpack_from("<I", exe, lookup_offset)
+    if lookup_word != 0x94430000:                    # lhu v1,0(v0)
+        raise SystemExit(
+            f"converter lookup changed at {converter.lookup_load:#x}: "
+            f"{lookup_word:#010x}")
+    struct.pack_into("<I", out, lookup_offset, 0x90430000)  # lbu v1,0(v0)
     for start, end in converter.live:
         low = _file_offset(start, text_address)
         if out[low:low + end - start] != exe[low:low + end - start]:
@@ -669,12 +705,16 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
                 f"class {target!r} converts to {converted} bytes; "
                 f"the tightest caller has {capacity}")
 
-    mapping = bytes((value - 0x35) & 0xFF for value in range(256))
-    mapping = bytearray(mapping)
-    for unit, source in encoding.items():
-        mapping[source] = small_slots[unit]
+    # Native opening/ending labels use the original special branches except
+    # for 0xA8 in ENDING. Preserve that one default result in the high byte.
+    for raw in preserved_raw:
+        for source in raw:
+            if (converter.low <= source <= converter.high
+                    and source not in layout.small_intercepted):
+                offset = converter.cell_offset(source, text_address)
+                out[offset + 1] = (source - 0x35) & 0xFF
     hooks = _patch_decoder_hooks(
-        out, exe, text_address, text_size, layout, bytes(mapping))
+        out, exe, text_address, text_size, layout, converter.table + 1)
 
     # Source bytes allocated to translated labels must take the patched default
     # branch in all three decoder families, never a release-specific shortcut.
@@ -683,7 +723,8 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
             raise SystemExit(f"source {source:#x} for {unit!r} is outside converter")
         if source in converter.reserved or source in layout.small_intercepted:
             raise SystemExit(f"source {source:#x} for {unit!r} is intercepted")
-        if mapping[source] != small_slots[unit]:
+        offset = converter.cell_offset(source, text_address)
+        if out[offset + 1] != small_slots[unit]:
             raise SystemExit(f"small-font lookup failed for {unit!r}")
     # Opening/ending labels still use their native special branches. Ensure no
     # newly allocated byte occurs in those original strings.

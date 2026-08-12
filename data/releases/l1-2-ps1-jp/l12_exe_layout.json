@@ -27,7 +27,6 @@
       ],
       "small_font_intercepted_sources": ["0x47", "0xA5", "0xB0"],
       "small_font_preserved_pointer_tables": ["0x6EDD0", "0x6EDD4"],
-      "small_font_code_cave": ["0x6F37C", "0x6F800"],
       "small_font_asset": 0
     },
     "l2": {
@@ -57,7 +56,6 @@
       ],
       "small_font_intercepted_sources": ["0xA5", "0xA6", "0xB0"],
       "small_font_preserved_pointer_tables": ["0x6F370", "0x6F374"],
-      "small_font_code_cave": ["0x6F860", "0x70000"],
       "small_font_asset": 0
     }
   }

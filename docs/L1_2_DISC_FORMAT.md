@@ -515,30 +515,37 @@ The source-byte allocator intersects the converter's free cells with the
 default branch of all three small-font decoders. It excludes the converter's
 live `0x74..0x83` data, release-specific decoder interceptions, and every byte
 used by the preserved native `オープニング` / `エンディング` labels. The
-converter table maps class units to their assigned 12x12 `FONT.DAT` slots. A
-256-byte small-font lookup maps the same source bytes to the corresponding 8x8
-cells; every unassigned entry retains the original `(byte - 0x35) & 0xFF`
-result. Thus unrelated inputs that take the default branch are unchanged, and
-all special branches remain in the original code.
+Each converter-table entry assigned to the codebook carries two values: the
+low byte is the 12x12 `FONT.DAT` slot and the high byte is the 8x8 asset-`#0`
+slot. The large converter's indexed `lhu` is changed to `lbu`, so it consumes
+only the low byte. All class units are therefore allocated to plane slots
+`0..236`; the high byte cannot affect their script code.
 
-Each decoder's default path jumps to a release-specific lookup hook. The two
-`$a0` hooks replace the original subtraction. The `$a3` hook replaces the
-earlier `move $a1,$s0`, replays it in the hook, and returns to the original
-writer call; this avoids putting a jump in the delay slot of that call. Hook
-bodies and the lookup table occupy verified zero-filled executable tails:
+The two `$a0` small-font decoders replace their default subtraction with a
+`jal` to a helper built inside the rewritten `$a3` decoder. The helper indexes
+`table + source * 2 + 1` and returns the high byte. The `$a3` decoder itself is
+replaced in place by one loop that performs the same high-byte lookup and calls
+its original writer. No new code is placed outside the original decoder
+functions, and no writable executable tail is used.
 
-| | File cave | Runtime hook addresses | Lookup table |
-| --- | --- | --- | --- |
-| L1 | `0x6F37C..0x6F800` | `0x8007EB7C`, `0x8007EB90`, `0x8007EBA4` | file `0x6F3C0` |
-| L2 | `0x6F860..0x70000` | `0x8007F060`, `0x8007F074`, `0x8007F088` | file `0x6F8A0` |
+The first implementation incorrectly treated a zero-filled EXE tail as a code
+cave. A runtime RAM dump captured after the hire card froze proved that
+`0x8007EB7C` had been overwritten by runtime data even though those bytes were
+zero on disc. The hook jumped into that data. That model is rejected: zero
+bytes in the file do not establish executable ownership or runtime stability.
+The replacement leaves `0x6F37C..0x6F800` in L1 and `0x6F860..0x70000` in L2
+byte-identical to the original executables. The L1 hire card subsequently
+opened normally and rendered the class label `Солдат`, confirming the revised
+path at runtime.
 
-The release layout records every hook site, resume address, direct call site,
-fixed pool region and preserved-label pointer. The build refuses a nonzero
-code cave, a changed instruction signature, a changed direct-call inventory,
-an intercepted codebook byte, an over-capacity pool or converter output
-buffer, a nonblank destination glyph, an altered visual alias, or a pool
-round-trip that reaches the wrong 12x12/8x8 slot. UI and small-font payloads are
-then merged into one `IMG.DAT` repack, bounded by the original archive size.
+The release layout records every decoder site, resume address, direct call
+site, fixed pool region and preserved-label pointer. The build refuses a
+changed instruction signature or direct-call inventory, an intercepted
+codebook byte, a class unit above plane slot 236, an over-capacity pool or
+converter output buffer, a nonblank destination glyph, an altered visual
+alias, or a pool round-trip that reaches the wrong 12x12/8x8 slot. UI and
+small-font payloads are then merged into one `IMG.DAT` repack, bounded by the
+original archive size.
 
 The fourth is not a fifth renderer: `0x800395c0` clears a VRAM rectangle,
 converts the name into a 24-byte local, writes control byte 8 in front of it

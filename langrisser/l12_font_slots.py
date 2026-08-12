@@ -49,9 +49,10 @@ from langrisser.scen import load_charmap_csv
 TAG_RE = re.compile(r"<[^>]*>")
 
 
-# Slots no class name can reach: the converter's single-byte form stops at
-# 0xEC and its escape form resumes at 491.
-CONVERTER_HOLE = frozenset(range(237, 491))
+# Class units must stay in the converter's one-byte range. The paired small
+# font stores its slot in the high byte of the same u16 table entry, so the
+# plane value must fit wholly in the low byte.
+CLASS_SLOT_MAX = 0xEC
 
 
 def class_units_for(lang, release, game: str) -> tuple[set[str], set[str]]:
@@ -306,21 +307,18 @@ def main() -> None:
     order = sorted(units, key=lambda u: (-drawn[u], u))
     slots = sorted(free[:len(units)])
 
-    # A class name reaches its glyph through the executable's half-width
-    # converter, and that path cannot express every slot: a converter value up
-    # to 0xEC is the slot itself, and from 0xF6 up the escape resolves to
-    # 491 and above, leaving 237..490 unreachable. Script text has no such
-    # hole, so the letters class names need are placed outside it first and
-    # everything else fills in around them.
+    # A class name and its 8x8 counterpart share one u16 converter cell: plane
+    # slot in the low byte, small-font slot in the high byte. Keep every class
+    # unit in the converter's one-byte range so those fields cannot overlap.
     reserved = singles | class_pairs
     if reserved:
-        pool = [s for s in slots if s not in CONVERTER_HOLE]
-        rest = [s for s in slots if s in CONVERTER_HOLE]
+        pool = [s for s in slots if s <= CLASS_SLOT_MAX]
+        rest = [s for s in slots if s > CLASS_SLOT_MAX]
         wanted = [u for u in order if u in reserved]
         if len(wanted) > len(pool):
             raise SystemExit(
-                f"{len(wanted)} class-alphabet units need a slot the converter "
-                f"can reach; only {len(pool)} of the chosen slots qualify")
+                f"{len(wanted)} class-alphabet units need a one-byte converter "
+                f"slot; only {len(pool)} selected slots are <= {CLASS_SLOT_MAX}")
         take, spare = pool[:len(wanted)], pool[len(wanted):]
         left = sorted(spare + rest)
         assignment = dict(zip(wanted, take))

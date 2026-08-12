@@ -21,8 +21,9 @@ reads; both are checked against the binary before a byte is written.
 
 Two limits shape the encoding. A converter value up to `0xEC` is the plane slot
 itself; from `0xF6` up the code leaves as two bytes and the interpreter
-recovers `(first - 0xF7) * 0xFF + second + 0xEC`, so slots `237..490` cannot be
-reached at all. `l12_font_slots` keeps the class alphabet out of that hole.
+recovers `(first - 0xF7) * 0xFF + second + 0xEC`. The shared small-font scheme
+uses the table entry's high byte, so `l12_font_slots` keeps every class unit in
+the one-byte plane range `0..236`.
 """
 from __future__ import annotations
 
@@ -44,6 +45,7 @@ class Converter:
 
     address: int
     table: int
+    lookup_load: int
     low: int
     high: int
     intercepted: frozenset[int]
@@ -134,6 +136,7 @@ def read_converter(exe: bytes, text_address: int, address: int,
     # The table is the base the indexed `lhu` reads through: the routine
     # doubles the source byte, adds a base register, and loads at offset zero.
     table = None
+    lookup_load = None
     for index, word in enumerate(words):
         if (word >> 26) != 0x25 or (word & 0xFFFF) != 0:      # lhu rt, 0(rs)
             continue
@@ -144,6 +147,7 @@ def read_converter(exe: bytes, text_address: int, address: int,
         source = (previous >> 16) & 31
         if source in built and (previous >> 11) & 31 == base:
             table = built[source]
+            lookup_load = address + index * 4
     if table is None:
         raise SystemExit(f"converter at {address:#x} has no indexed u16 table")
 
@@ -152,7 +156,9 @@ def read_converter(exe: bytes, text_address: int, address: int,
             raise SystemExit(
                 f"live span {span_start:#x}..{span_end:#x} is not inside the "
                 f"converter table at {table:#x}")
-    return Converter(address=address, table=table, low=low, high=high,
+    assert lookup_load is not None
+    return Converter(address=address, table=table, lookup_load=lookup_load,
+                     low=low, high=high,
                      intercepted=frozenset(c for c in constants
                                            if low <= c <= high),
                      live=tuple(live))
@@ -233,8 +239,14 @@ def drawn_slots(pool: bytes, exe: bytes, text_address: int,
             raise SystemExit(f"pool byte {byte:#x} is outside the table")
         if byte in converter.reserved:
             raise SystemExit(f"pool byte {byte:#x} indexes a reserved cell")
+        load, = struct.unpack_from(
+            "<I", exe, converter.lookup_load - text_address + EXE_HEADER)
+        width = "<B" if load == 0x90430000 else "<H"
+        if load not in (0x90430000, 0x94430000):
+            raise SystemExit(
+                f"unrecognised converter table load {load:#010x}")
         cell, = struct.unpack_from(
-            "<H", exe, converter.cell_offset(byte, text_address))
+            width, exe, converter.cell_offset(byte, text_address))
         value = cell + GLYPH_FIRST
         if value < 0x100:
             out.append(value - GLYPH_FIRST)
