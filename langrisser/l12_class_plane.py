@@ -360,18 +360,30 @@ OBJECT_ALIGN = 4
 
 
 def _written_register(word: int) -> int | None:
-    """Which register an instruction leaves a new value in, if any."""
+    """Which general register an instruction leaves a new value in, if any.
+
+    Over-reporting is safe here — it only forgets a stack offset that was still
+    valid — but a wrong answer in the other direction keeps a stale one, so the
+    branch and coprocessor forms are spelled out rather than falling through to
+    "an `rt`-shaped instruction writes `rt`".
+    """
     op = word >> 26
     if op == 0:                                     # SPECIAL
-        if word & 0x3F in (0x08, 0x18, 0x19, 0x1A, 0x1B, 0x0C, 0x0D):
-            return None                             # jr, mult/div, syscall
+        if word & 0x3F in (0x08, 0x0C, 0x0D, 0x18, 0x19, 0x1A, 0x1B,
+                           0x10, 0x12):
+            return None                             # jr, syscall, mult, mthi
         return (word >> 11) & 31
-    if op == 0x03 or (op == 1 and (word >> 16) & 0x1E == 0x10):
-        return 31                                   # jal, bltzal/bgezal
+    if op == 1:                                     # REGIMM: only the linking
+        return 31 if (word >> 16) & 0x1E == 0x10 else None    # forms write $ra
+    if op == 0x03:
+        return 31                                   # jal
     if op in (0x02, 0x04, 0x05, 0x06, 0x07) or 0x28 <= op <= 0x2E:
         return None                                 # jumps, branches, stores
-    if op == 0x10:                                  # COP0
+    if op in (0x10, 0x11, 0x12, 0x13):              # COP0..COP3
+        # Only the moves out of the coprocessor write a general register.
         return (word >> 16) & 31 if (word >> 21) & 31 in (0, 2) else None
+    if op in (0x31, 0x32, 0x33, 0x39, 0x3A, 0x3B):
+        return None                                 # coprocessor loads/stores
     return (word >> 16) & 31
 
 

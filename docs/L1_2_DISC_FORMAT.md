@@ -462,11 +462,19 @@ the same pool and end somewhere else:
 
 The small font is IMG asset `#0`, a 128x128 grid of 256 8x8 glyphs whose slots
 `0xAE..0xFF` are blank in both games. All three paths reach it, but **through
-different decoders**: `0x800454c4` and `0x80055610` branch on `0x47` and `0x20`
-and map `0xA5` to `0x40`, while `0x8002f31c` has no `0x47` or `0x20` branch at
-all and maps `0xA5` to `0x20`. They agree only on
-`0x3A..0x83` except `0x47`, where all of them compute `byte - 0x35` — which
-addresses slots `0x05..0x4E`, glyphs that are occupied, not blank.
+three separate decoders**, and a translation has to satisfy every one of them:
+
+| Reached by | L1 | L2 | Shape |
+| --- | --- | --- | --- |
+| `0x800454c4` | `0x800455C4`, `0x800455C8` | `0x80043E08`, `0x80043E0C` | on `$a0`; branches `0x47` and `0x20`; `0xA5` -> `0x40` |
+| `0x80055610` | `0x800556DC`, `0x800556E0` | `0x800540C4`, `0x800540C8` | the same |
+| `0x8002f31c` | `0x8002F404` | `0x8002DEF0` | on `$a3`; no `0x47` or `0x20` branch; `0xA5` -> `0x20`; `0xDE`/`0xDF` -> `0x70`/`0x71`; `0xB1` and above -> `-0x70` |
+
+They agree only on `0x3A..0x83` except `0x47`, where all of them compute
+`byte - 0x35` — which addresses slots `0x05..0x4E`, glyphs that are occupied,
+not blank. The third subtracts in `$a3`, which is why a search for
+`addiu $a0, $a0, -0x35` finds only the first two, and it disagrees on `0xA5`,
+a byte the class encoder does hand out.
 
 The fourth is not a fifth renderer: `0x800395c0` clears a VRAM rectangle,
 converts the name into a 24-byte local, writes control byte 8 in front of it
