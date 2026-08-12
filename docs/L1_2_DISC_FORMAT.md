@@ -514,7 +514,9 @@ that builds the table, the two `sltiu` bounds that give `0x3A..0xB0`, and every
 write anything it cannot recognise. The release layout supplies only the
 converter's address and the spans inside its table that other code reads —
 the destination buffer's capacity is not recorded but followed through `$a1`
-at every call site on each build, and comes out at 24 bytes in both games.
+at every call site on each build, each buffer bounded by the next word-aligned
+frame slot in its function; it comes out at 24 bytes in both games, six of 24
+and two of 32, and every site is listed in the build report.
 Each span is checked at both ends — its start because some `lui`/`addiu` outside the
 converter builds it, its end because the second of the two `u16` arrays it
 covers closes on `0x7FFF` — and compared with the original once more after the

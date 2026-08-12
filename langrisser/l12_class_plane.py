@@ -349,20 +349,56 @@ def drawn_slots(pool: bytes, exe: bytes, text_address: int,
 SENTINEL = 0x7FFF       # closes the second array in a live span
 
 
-def buffer_capacity(exe: bytes, text_address: int, converter: int) -> int:
-    """The smallest destination any caller gives the converter, in bytes.
+# A frame slot is recognised by a word-aligned access or by having its address
+# taken at a word-aligned offset. Both conditions are needed. `sb` at `sp+0x11`
+# is the converted string being written a character at a time, inside the very
+# buffer being measured; and `addiu $v1, $sp, 0x11` in `0x800395c0` is a
+# pointer one byte into that same buffer, where the routine leaves room for the
+# control byte it puts in front of the name. Neither bounds anything.
+OBJECT_OPS = (0x23, 0x2B)                       # lw, sw
+OBJECT_ALIGN = 4
+
+
+def _written_register(word: int) -> int | None:
+    """Which register an instruction leaves a new value in, if any."""
+    op = word >> 26
+    if op == 0:                                     # SPECIAL
+        if word & 0x3F in (0x08, 0x18, 0x19, 0x1A, 0x1B, 0x0C, 0x0D):
+            return None                             # jr, mult/div, syscall
+        return (word >> 11) & 31
+    if op == 0x03 or (op == 1 and (word >> 16) & 0x1E == 0x10):
+        return 31                                   # jal, bltzal/bgezal
+    if op in (0x02, 0x04, 0x05, 0x06, 0x07) or 0x28 <= op <= 0x2E:
+        return None                                 # jumps, branches, stores
+    if op == 0x10:                                  # COP0
+        return (word >> 16) & 31 if (word >> 21) & 31 in (0, 2) else None
+    return (word >> 16) & 31
+
+
+def buffer_sites(exe: bytes, text_address: int,
+                 converter: int) -> list[dict[str, int]]:
+    """Every destination a caller gives the converter, and how big it is.
 
     The converter writes into a buffer its caller supplies and bounds-checks
-    nothing, so this number is the only thing standing between a long name and
-    the caller's other locals. It is **derived, not recorded**: a figure
-    measured once for one game and written down is exactly the kind of claim
-    that was wrong about the converter's own address.
+    nothing, so this is the only thing between a long name and the caller's
+    other locals. It is **derived, not recorded**: a figure measured once for
+    one game and written down is the kind of claim that was already wrong about
+    the converter's own address, and a minimum alone hides which site moved, so
+    every site is reported.
 
-    Every caller reaches it through one wrapper. For each call site, the stack
-    offset in `$a1` is followed through the enclosing function - `addiu $aX,
-    $sp, n` and register copies - and the buffer runs from there to the next
-    stack offset the function touches. If any site does not resolve, the build
-    stops rather than assume the rest are representative.
+    Every caller reaches the converter through one wrapper. For each call site
+    the stack offset in `$a1` is followed forward from the function's entry —
+    `addiu rX, $sp, n` and register copies, with any other write to a register
+    dropping what was known about it — and the buffer runs from that offset to
+    the next stack offset **the whole function** touches, not just the part
+    before the call. A site that does not resolve stops the build.
+
+    What this is not: a proof. It models one function at a time, it trusts
+    `call_graph`'s idea of where a function begins and ends, a local reached
+    only through a pointer built elsewhere would not appear in the offsets it
+    collects, and a local narrower than a word sitting directly above a buffer
+    would be read as part of it. It is a check that the numbers this build relies on
+    still hold in the executable in front of it.
     """
     from langrisser.l12_uistrings import call_graph, enclosing
 
@@ -385,39 +421,48 @@ def buffer_capacity(exe: bytes, text_address: int, converter: int) -> int:
     if not sites:
         raise SystemExit(f"nothing calls the pool wrapper {wrapper:#x}")
 
-    smallest = None
+    out: list[dict[str, int]] = []
     for site in sites:
         function = enclosing(starts, site)
         after = starts.index(function) + 1
         end = starts[after] if after < len(starts) else text_address + text_size
-        frame: dict[int, int] = {29: 0}
+
         touched: set[int] = set()
+        for address in range(function, end, 4):
+            word = words[(address - text_address) // 4]
+            op, rs = word >> 26, (word >> 21) & 31
+            if word & (OBJECT_ALIGN - 1):
+                continue
+            if rs == 29 and (op in OBJECT_OPS or (op == 0x09 and
+                                                  (word >> 16) & 31 != 29)):
+                touched.add(word & 0xFFFF)
+
+        frame: dict[int, int] = {29: 0}
         for address in range(function, min(site + 8, end), 4):
             word = words[(address - text_address) // 4]
             op, rs, rt, rd = (word >> 26, (word >> 21) & 31,
                               (word >> 16) & 31, (word >> 11) & 31)
             if op == 0x09 and rs == 29 and rt != 29:       # addiu rX, $sp, n
                 frame[rt] = word & 0xFFFF
-                touched.add(word & 0xFFFF)
-            elif op == 0 and word & 0x3F == 0x21:          # addu rd, rs, rt
+                continue
+            if op == 0 and word & 0x3F == 0x21:            # addu rd, rs, rt
                 source = rs if rt == 0 else rt if rs == 0 else None
-                if source in frame:
+                if source is not None and source in frame and rd != 29:
                     frame[rd] = frame[source]
-                else:
-                    frame.pop(rd, None)
-            elif op == 0x09 and rt in frame:
-                frame.pop(rt, None)
-            if op in (0x20, 0x21, 0x23, 0x24, 0x25, 0x28, 0x29, 0x2B) and rs == 29:
-                touched.add(word & 0xFFFF)
+                    continue
+            written = _written_register(word)
+            if written is not None and written != 29:
+                frame.pop(written, None)
+
         buffer = frame.get(5)                              # $a1, the destination
         above = [o for o in sorted(touched) if buffer is not None and o > buffer]
         if buffer is None or not above:
             raise SystemExit(
                 f"the destination of the converter call at {site:#x} does not "
                 f"resolve to a stack buffer; its capacity is unknown")
-        capacity = above[0] - buffer
-        smallest = capacity if smallest is None else min(smallest, capacity)
-    return smallest
+        out.append({"site": site, "function": function, "buffer": buffer,
+                    "next": above[0], "capacity": above[0] - buffer})
+    return out
 
 
 def check_live_spans(exe: bytes, text_address: int,
@@ -461,7 +506,8 @@ def patch_classes(exe: bytes, release, game: str, lang, assignments: Path):
     converter = read_converter(exe, text_address, layout.converter,
                                layout.table_live)
     check_live_spans(exe, text_address, converter)
-    capacity = buffer_capacity(exe, text_address, converter.address)
+    destinations = buffer_sites(exe, text_address, converter.address)
+    capacity = min(site["capacity"] for site in destinations)
     sources, pointers = base._source_strings(exe, text_address, layout)
     targets = base._target_strings(sources, lang)
     slots = read_slots(assignments)
@@ -519,6 +565,8 @@ def patch_classes(exe: bytes, release, game: str, lang, assignments: Path):
         "unique_strings": len({t for t in targets if t}),
         "longest_name_cells": longest,
         "buffer_bytes": capacity,
+        "buffer_sites": [{k: (f"{v:#x}" if k in ("site", "function") else v)
+                          for k, v in site.items()} for site in destinations],
         "source_byte_range": (
             f"{converter.low:#x}..{converter.high:#x} minus "
             + ", ".join(f"{b:#x}" for b in sorted(converter.reserved))),
