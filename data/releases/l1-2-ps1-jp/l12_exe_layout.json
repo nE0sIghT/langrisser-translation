@@ -13,6 +13,7 @@
       ],
       "class_converter": "0x800168E8",
       "class_converter_live": [["0x80077FA0", "0x80077FC0"]],
+      "class_converter_buffer": 24,
       "small_font_asset": 0,
       "small_font_first_free": "0xAE",
       "small_font_last_free": "0xFF"
@@ -30,6 +31,7 @@
       ],
       "class_converter": "0x800169C0",
       "class_converter_live": [["0x800764A0", "0x800764C0"]],
+      "class_converter_buffer": 24,
       "small_font_asset": 0,
       "small_font_first_free": "0xAE",
       "small_font_last_free": "0xFF"

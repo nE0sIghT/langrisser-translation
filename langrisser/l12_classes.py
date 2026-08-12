@@ -59,6 +59,7 @@ class ClassLayout:
     last_free: int
     converter: int
     table_live: tuple[tuple[int, int], ...]
+    buffer_bytes: int
 
 
 def load_layout(release: ReleasePack, game: str) -> ClassLayout:
@@ -89,6 +90,7 @@ def load_layout(release: ReleasePack, game: str) -> ClassLayout:
             (_integer(start), _integer(end))
             for start, end in raw["class_converter_live"]
         ),
+        buffer_bytes=int(raw["class_converter_buffer"]),
     )
 
 

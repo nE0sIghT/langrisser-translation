@@ -184,7 +184,6 @@ def converter_value(slot: int) -> int | None:
 
 
 FIELD_CELLS = 10            # the card's class field, measured from a dump
-TIGHTEST_BUFFER = 24        # the smallest destination, terminator included
 
 
 def pack_names(lang, exe: bytes, release, game: str) -> list[str]:
@@ -398,16 +397,20 @@ def patch_classes(exe: bytes, release, game: str, lang, assignments: Path):
     units = sorted({u for cells in celled.values() for u in cells})
     encoding = assign(units, slots, converter)
 
-    # The converter writes into a caller-supplied stack buffer and bounds-checks
-    # nothing, so what has to fit is the *encoded* length, not the cell count:
-    # a cell costs one byte or two depending on the slot it names.
     encoded = {t: bytes(encoding[u] for u in cells) + b"\0"
                for t, cells in celled.items()}
-    for target, payload in encoded.items():
-        if len(payload) > TIGHTEST_BUFFER:
+    # What can overrun is not the pool string but what the converter writes out
+    # of it, into a caller-supplied stack buffer it never bounds-checks. That
+    # is a different length: a cell leaves as one script byte or as two, by the
+    # slot it names, and the pool byte is always one.
+    for target, cells in celled.items():
+        length = 1 + sum(
+            1 if converter_value(slots[cell]) + GLYPH_FIRST < 0x100 else 2
+            for cell in cells)
+        if length > layout.buffer_bytes:
             raise SystemExit(
-                f"{target!r} encodes to {len(payload)} bytes and the tightest "
-                f"call site gives it {TIGHTEST_BUFFER}")
+                f"{target!r} converts to {length} bytes and the tightest call "
+                f"site gives it {layout.buffer_bytes}")
     locations = base._pack_encoded(out, encoded, text_address, layout)
     for index, target in enumerate(targets):
         struct.pack_into("<I", out, layout.pointer_table + index * 4,
