@@ -208,6 +208,11 @@ class LanguagePack:
                                     or "class_names.tsv"))  # type: ignore[return-value]
 
     @property
+    def exe_names(self) -> Path:
+        return _path(self.root, str(self._data.get("exe_names")
+                                    or "exe_names.tsv"))  # type: ignore[return-value]
+
+    @property
     def scenario_clear(self) -> str:
         return self.asset_text("scenario_clear")
 

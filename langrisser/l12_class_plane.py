@@ -27,8 +27,6 @@ reached at all. `l12_font_slots` keeps the class alphabet out of that hole.
 from __future__ import annotations
 
 import csv
-import itertools
-import re
 import struct
 from dataclasses import dataclass
 from pathlib import Path
@@ -186,93 +184,15 @@ def converter_value(slot: int) -> int | None:
 FIELD_CELLS = 10            # the card's class field, measured from a dump
 
 
-def pack_names(lang, exe: bytes, release, game: str) -> list[str]:
-    """The class names this pack will actually show, resolved like the build.
-
-    Resolved against the executable rather than read out of the pack's files,
-    because `names.csv` holds the canonical term for everything - characters
-    and items included - while a class card shows the shortened form. Taking
-    the files alone would pull in names no class ever displays.
-    """
-    from langrisser import l12_classes as base
-
-    text_address = struct.unpack_from("<I", exe, 0x18)[0]
-    layout = base.load_layout(release, game)
-    sources, _ = base._source_strings(exe, text_address, layout)
-    return [t for t in base._target_strings(sources, lang) if t]
-
-
-def _words(text: str) -> list[str]:
-    """The name split into words and the separators between them."""
-    return [part for part in re.split(r"([ -])", text) if part]
-
-
-def _cells(parts: list[str], paired: frozenset[int]) -> list[str]:
-    out: list[str] = []
-    for index, part in enumerate(parts):
-        if index in paired:
-            out += [part[i:i + 2] for i in range(0, len(part), 2)]
-        else:
-            out += list(part)
-    return out
-
-
-def _layouts(text: str, field: int) -> list[tuple[int, list[str]]]:
-    """Every way to fit the name inside the field, fewest paired words first.
-
-    A word is drawn either wholly in pair cells or wholly in single ones —
-    never both — so a label never mixes the two densities inside a word. That
-    restricts pairing to words of even length; a separator is always its own
-    single cell, which is why `Мастер меча` can pair `Мастер` alone.
-    """
-    parts = _words(text)
-    pairable = [i for i, part in enumerate(parts)
-                if len(part) > 1 and len(part) % 2 == 0]
-    out = []
-    for count in range(len(pairable) + 1):
-        for combo in itertools.combinations(pairable, count):
-            cells = _cells(parts, frozenset(combo))
-            if len(cells) <= field:
-                out.append((count, cells))
-    return out
-
-
-def plan_cells(names: list[str],
-               field: int = FIELD_CELLS) -> dict[str, list[str]]:
-    """How each name is split into cells, chosen to share pairs between names.
-
-    Every pair costs a plane slot and a source byte, so a name that overflows
-    takes the layout that introduces the fewest new pairs, then the fewest
-    paired words. A first pass collects the pairs the corpus wants and a second
-    re-plans every name against them, so a name is never left holding a pair
-    another name has since made cheaper.
-    """
-    ordered = sorted(set(names))
-    stuck = [name for name in ordered if not _layouts(name, field)]
-    if stuck:
-        raise SystemExit(
-            f"{len(stuck)} class names cannot fill {field} cells a word at a "
-            f"time: {', '.join(repr(n) for n in stuck)}. Shorten them to "
-            f"{field} characters in class_names.tsv, or to an even-length word")
-
-    plan: dict[str, list[str]] = {}
-    pairs: set[str] = set()
-    for _ in range(2):
-        for name in ordered:
-            _, cells = min(
-                _layouts(name, field),
-                key=lambda option: (len({c for c in option[1] if len(c) == 2}
-                                        - pairs), option[0]))
-            plan[name] = cells
-            pairs |= {c for c in cells if len(c) == 2}
-    return plan
-
-
 def class_units(lang, exe: bytes, release, game: str,
                 field: int = FIELD_CELLS) -> tuple[set[str], set[str]]:
     """(single characters, pairs) the class names need."""
-    plan = plan_cells(pack_names(lang, exe, release, game), field)
-    cells = {c for name in plan.values() for c in name}
+    from langrisser import l12_classes as base
+
+    if field != FIELD_CELLS:
+        raise ValueError("joint executable-label planning uses the measured field")
+    plan = base.plan_labels(exe, release, game, lang)
+    cells = {cell for values in plan.class_cells.values() for cell in values}
     return ({c for c in cells if len(c) == 1},
             {c for c in cells if len(c) == 2})
 
@@ -285,28 +205,6 @@ def read_slots(path: Path) -> dict[str, int]:
             if char and char not in slots:
                 slots[char] = int(row["index_dec"])
     return slots
-
-
-def assign(symbols: list[str], slots: dict[str, int],
-           converter: Converter) -> dict[str, int]:
-    """Source byte per symbol, checked against the converter's reach."""
-    free = converter.free_source_bytes()
-    if len(symbols) > len(free):
-        raise SystemExit(
-            f"{len(symbols)} class symbols need a source byte; {len(free)} are "
-            f"free in {converter.low:#x}..{converter.high:#x}")
-    out: dict[str, int] = {}
-    for symbol, byte in zip(symbols, free):
-        slot = slots.get(symbol)
-        if slot is None:
-            raise SystemExit(f"class symbol {symbol!r} has no plane slot")
-        if converter_value(slot) is None:
-            raise SystemExit(
-                f"class symbol {symbol!r} sits at slot {slot}, which the "
-                f"converter cannot reach; the allocator must keep the class "
-                f"alphabet out of 237..490")
-        out[symbol] = byte
-    return out
 
 
 def patch_table(out: bytearray, text_address: int, encoding: dict[str, int],
@@ -506,80 +404,3 @@ def check_live_spans(exe: bytes, text_address: int,
             raise SystemExit(
                 f"live span {start:#x}..{end:#x} ends on {last:#06x}, not the "
                 f"{SENTINEL:#06x} that closes it; its length is wrong")
-
-
-def patch_classes(exe: bytes, release, game: str, lang, assignments: Path):
-    """Translate the class pool for the plane path. Data only, no code."""
-    from langrisser import l12_classes as base
-
-    out = bytearray(exe)
-    text_address = struct.unpack_from("<I", exe, 0x18)[0]
-    layout = base.load_layout(release, game)
-    converter = read_converter(exe, text_address, layout.converter,
-                               layout.table_live)
-    check_live_spans(exe, text_address, converter)
-    destinations = buffer_sites(exe, text_address, converter.address)
-    capacity = min(site["capacity"] for site in destinations)
-    sources, pointers = base._source_strings(exe, text_address, layout)
-    targets = base._target_strings(sources, lang)
-    slots = read_slots(assignments)
-    celled = plan_cells(targets)
-    units = sorted({u for cells in celled.values() for u in cells})
-    encoding = assign(units, slots, converter)
-
-    encoded = {t: bytes(encoding[u] for u in cells) + b"\0"
-               for t, cells in celled.items()}
-    # What can overrun is not the pool string but what the converter writes out
-    # of it, into a caller-supplied stack buffer it never bounds-checks. That
-    # is a different length: a cell leaves as one script byte or as two, by the
-    # slot it names, and the pool byte is always one.
-    for target, cells in celled.items():
-        length = 1 + sum(
-            1 if converter_value(slots[cell]) + GLYPH_FIRST < 0x100 else 2
-            for cell in cells)
-        if length > capacity:
-            raise SystemExit(
-                f"{target!r} converts to {length} bytes and the tightest call "
-                f"site gives it {capacity}")
-    locations = base._pack_encoded(out, encoded, text_address, layout)
-    for index, target in enumerate(targets):
-        struct.pack_into("<I", out, layout.pointer_table + index * 4,
-                         locations[target])
-    written = patch_table(out, text_address, encoding, slots, converter)
-    for start, end in converter.live:
-        low = start - text_address + EXE_HEADER
-        if out[low:low + end - start] != exe[low:low + end - start]:
-            raise SystemExit(f"the live span at {start:#x} was overwritten")
-
-    # Read the executable back the way the game will: follow each pointer,
-    # convert the bytes it finds with the table just written, and require the
-    # plane slots to be the ones the layout was planned in.
-    for index, target in enumerate(targets):
-        address, = struct.unpack_from("<I", out,
-                                      layout.pointer_table + index * 4)
-        offset = base._file_offset(address, text_address)
-        end = out.index(0, offset)
-        wanted = [slots[cell] for cell in celled[target]]
-        drawn = drawn_slots(bytes(out[offset:end]), bytes(out),
-                            text_address, converter)
-        if drawn != wanted:
-            raise SystemExit(
-                f"class {index} ({target!r}) draws slots {drawn}, not {wanted}")
-
-    longest = max((len(celled[t]) for t in set(targets)), default=0)
-    return bytes(out), {
-        "translated": True,
-        "scheme": (f"converter {converter.address:#x}, "
-                   f"table {converter.table:#x}, plane path"),
-        "units": len(units),
-        "pairs": sorted({u for u in units if len(u) == 2}),
-        "table_entries_written": written,
-        "unique_strings": len({t for t in targets if t}),
-        "longest_name_cells": longest,
-        "buffer_bytes": capacity,
-        "buffer_sites": [{k: (f"{v:#x}" if k in ("site", "function") else v)
-                          for k, v in site.items()} for site in destinations],
-        "source_byte_range": (
-            f"{converter.low:#x}..{converter.high:#x} minus "
-            + ", ".join(f"{b:#x}" for b in sorted(converter.reserved))),
-    }

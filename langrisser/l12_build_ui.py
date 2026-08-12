@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from langrisser import imgdat
 from langrisser.game import add_game_args, game_from_args
-from langrisser.l12_class_plane import patch_classes
+from langrisser.l12_classes import patch_labels
 from langrisser.l12_uistrings import (SPACE_CODE, code_runs, decode, harvest,
                                       immediate_codes, load_exe,
                                       load_ui_charmap, pointer_references)
@@ -298,20 +298,24 @@ def main() -> None:
         payloads[asset] = imgdat.lz_compress(
             imgdat.lz_replace_pixels(expanded, imgdat.lz_bitmap_pixels(
                 image, width, height)))
+    # Class names use both the plane and the small font, depending on screen.
+    # Plan classes and character names together, then merge the small-font
+    # payload into this archive's one and only repack.
+    class_report = {"translated": False, "reason": "no --assignments given"}
+    if args.assignments:
+        patched_exe, small_payload, class_report = patch_labels(
+            bytes(out), archive, release, game.code, lang,
+            Path(args.assignments))
+        out = bytearray(patched_exe)
+        payloads[int(class_report["small_font_asset"])] = small_payload
+
     rebuilt = imgdat.rebuild_img_within(archive, payloads, len(archive))
     if len(rebuilt) > len(archive):
         raise SystemExit("redrawn font does not fit the archive")
-
-    # Class names go through the plane, not the small font: the unit card
-    # converts its pool string into script codes and draws them from the 12x12
-    # plane, so the translation is a table of plane slots and needs the slot
-    # assignment this build drew with. Without it there is nothing to point at
-    # and the pool is left in Japanese. The path is in docs/L1_2_DISC_FORMAT.md.
-    class_report = {"translated": False, "reason": "no --assignments given"}
-    if args.assignments:
-        patched_exe, class_report = patch_classes(
-            bytes(out), release, game.code, lang, Path(args.assignments))
-        out = bytearray(patched_exe)
+    for asset, payload in payloads.items():
+        _, packed_written = imgdat.get_asset(rebuilt, asset)
+        if imgdat.lz_decompress(packed_written) != imgdat.lz_decompress(payload):
+            raise SystemExit(f"IMG.DAT asset {asset} failed repack round trip")
 
     Path(args.out_exe).write_bytes(bytes(out))
     Path(args.out_img_dat).write_bytes(rebuilt)

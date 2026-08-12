@@ -7,15 +7,28 @@
         ["0x6AB28", "0x6ACCA"],
         ["0x6EDD8", "0x6F0C2"]
       ],
-      "class_decoders": [
-        ["0x800455C4", "0x800455C8"],
-        ["0x800556DC", "0x800556E0"]
-      ],
       "class_converter": "0x800168E8",
       "class_converter_live": [["0x80077FA0", "0x80077FC0"]],
-      "small_font_asset": 0,
-      "small_font_first_free": "0xAE",
-      "small_font_last_free": "0xFF"
+      "name_pointer_table": "0x6B140",
+      "name_pointer_count": 196,
+      "name_string_regions": [
+        ["0x6B0C8", "0x6B140"],
+        ["0x6F0C4", "0x6F33C"]
+      ],
+      "small_font_decoder_hooks": [
+        {"entry": "0x800454C4", "site": "0x800455C8", "resume": "0x800455D0", "register": 4},
+        {"entry": "0x80055610", "site": "0x800556E0", "resume": "0x800556E8", "register": 4},
+        {"entry": "0x8002F31C", "site": "0x8002F3FC", "resume": "0x8002F408", "register": 7}
+      ],
+      "small_font_decoder_calls": [
+        ["0x800454C4", ["0x80045CF8", "0x80045D10", "0x80045D60"]],
+        ["0x80055610", ["0x800558C8"]],
+        ["0x8002F31C", ["0x8002F934", "0x800308EC", "0x80030B70", "0x8005F5DC"]]
+      ],
+      "small_font_intercepted_sources": ["0x47", "0xA5", "0xB0"],
+      "small_font_preserved_pointer_tables": ["0x6EDD0", "0x6EDD4"],
+      "small_font_code_cave": ["0x6F37C", "0x6F800"],
+      "small_font_asset": 0
     },
     "l2": {
       "class_pointer_table": "0x6B128",
@@ -24,15 +37,28 @@
         ["0x6AF78", "0x6B126"],
         ["0x6F378", "0x6F63C"]
       ],
-      "class_decoders": [
-        ["0x80043E08", "0x80043E0C"],
-        ["0x800540C4", "0x800540C8"]
-      ],
       "class_converter": "0x800169C0",
       "class_converter_live": [["0x800764A0", "0x800764C0"]],
-      "small_font_asset": 0,
-      "small_font_first_free": "0xAE",
-      "small_font_last_free": "0xFF"
+      "name_pointer_table": "0x6B59C",
+      "name_pointer_count": 167,
+      "name_string_regions": [
+        ["0x6B524", "0x6B59C"],
+        ["0x6F63C", "0x6F81C"]
+      ],
+      "small_font_decoder_hooks": [
+        {"entry": "0x80043D08", "site": "0x80043E0C", "resume": "0x80043E14", "register": 4},
+        {"entry": "0x80053FF8", "site": "0x800540C8", "resume": "0x800540D0", "register": 4},
+        {"entry": "0x8002DE08", "site": "0x8002DEE8", "resume": "0x8002DEF4", "register": 7}
+      ],
+      "small_font_decoder_calls": [
+        ["0x80043D08", ["0x8004453C", "0x80044554", "0x800445A4"]],
+        ["0x80053FF8", ["0x800542B0"]],
+        ["0x8002DE08", ["0x8002E420", "0x8002F33C", "0x8002F5C0", "0x8005DB08"]]
+      ],
+      "small_font_intercepted_sources": ["0xA5", "0xA6", "0xB0"],
+      "small_font_preserved_pointer_tables": ["0x6F370", "0x6F374"],
+      "small_font_code_cave": ["0x6F860", "0x70000"],
+      "small_font_asset": 0
     }
   }
 }

@@ -446,6 +446,15 @@ in `data/releases/l1-2-ps1-jp/l12_exe_layout.json`:
 | L1 | `0x6ACCC` | `0x6AB28..0x6ACCA`, `0x6EDD8..0x6F0C2` |
 | L2 | `0x6B128` | `0x6AF78..0x6B126`, `0x6F378..0x6F63C` |
 
+The executables also carry a character-name pool with the same storage model.
+It is distinct from character names in SCEN and is consumed by the same
+small-font paths:
+
+| | Pointer table | Records | String regions |
+| --- | ---: | ---: | --- |
+| L1 | `0x6B140` | 196 | `0x6B0C8..0x6B140`, `0x6F0C4..0x6F33C` |
+| L2 | `0x6B59C` | 167 | `0x6B524..0x6B59C`, `0x6F63C..0x6F81C` |
+
 Index 0 is blank. Indices 1–254 correspond in order to SCEN shared-part-3
 records 222–475, but the class card does not read those SCEN strings.
 
@@ -482,8 +491,7 @@ release-specific interception: `0x47`, `0xA5`, `0xB0` in L1 and `0xA5`,
 
 Asset `#0` is blank at `0x00`, `0x0B..0x0C`, `0x1E`, `0x40` and `0xAE..0xFF`
 and nowhere else: 87 cells total, 82 of them in the one contiguous run
-`0xAE..0xFF`. Since the current class layout needs 97 distinct cells in L1 and
-94 in L2, no constant can place every class unit in blank cells.
+`0xAE..0xFF`. The original asset is byte-identical between L1 and L2.
 
 Changing the default subtraction is global, not private to classes. In L1 the
 same decoders consume the character-name table at `0x8007A940`; that table
@@ -492,6 +500,45 @@ A global slide therefore corrupts names unless every affected pool is
 re-encoded atomically, or the translated pools are routed through a
 context-specific branch which leaves unrelated inputs unchanged. Merely
 drawing new cells in the blank run does not make a global decoder patch safe.
+
+**The implemented small-font encoding is an atomic codebook, not a slide.**
+The class and character-name pools are resolved and tiled together. Class
+labels may occupy ten cells and character names nine. The deterministic joint
+plan currently needs 94 units in L1 and 95 in L2, including 33 pair units in
+each game. Nine Cyrillic capitals reuse pixel-identical native Latin glyphs
+(`А`, `Е`, `М`, `Н`, `О`, `Р`, `С`, `Т`, `Х`), space uses blank slot `0x00`,
+and the remaining 84 L1 / 85 L2 units are rendered into verified blank cells.
+The build checks the complete blank-slot set and a 64-bit pixel mask for every
+reused occupied glyph before writing the asset.
+
+The source-byte allocator intersects the converter's free cells with the
+default branch of all three small-font decoders. It excludes the converter's
+live `0x74..0x83` data, release-specific decoder interceptions, and every byte
+used by the preserved native `オープニング` / `エンディング` labels. The
+converter table maps class units to their assigned 12x12 `FONT.DAT` slots. A
+256-byte small-font lookup maps the same source bytes to the corresponding 8x8
+cells; every unassigned entry retains the original `(byte - 0x35) & 0xFF`
+result. Thus unrelated inputs that take the default branch are unchanged, and
+all special branches remain in the original code.
+
+Each decoder's default path jumps to a release-specific lookup hook. The two
+`$a0` hooks replace the original subtraction. The `$a3` hook replaces the
+earlier `move $a1,$s0`, replays it in the hook, and returns to the original
+writer call; this avoids putting a jump in the delay slot of that call. Hook
+bodies and the lookup table occupy verified zero-filled executable tails:
+
+| | File cave | Runtime hook addresses | Lookup table |
+| --- | --- | --- | --- |
+| L1 | `0x6F37C..0x6F800` | `0x8007EB7C`, `0x8007EB90`, `0x8007EBA4` | file `0x6F3C0` |
+| L2 | `0x6F860..0x70000` | `0x8007F060`, `0x8007F074`, `0x8007F088` | file `0x6F8A0` |
+
+The release layout records every hook site, resume address, direct call site,
+fixed pool region and preserved-label pointer. The build refuses a nonzero
+code cave, a changed instruction signature, a changed direct-call inventory,
+an intercepted codebook byte, an over-capacity pool or converter output
+buffer, a nonblank destination glyph, an altered visual alias, or a pool
+round-trip that reaches the wrong 12x12/8x8 slot. UI and small-font payloads are
+then merged into one `IMG.DAT` repack, bounded by the original archive size.
 
 The fourth is not a fifth renderer: `0x800395c0` clears a VRAM rectangle,
 converts the name into a 24-byte local, writes control byte 8 in front of it
@@ -551,7 +598,9 @@ What that leaves free is `0x3A..0xB0` minus the block another function reads —
 `0x80077FA0..0x80077FBF`, two arrays of eight `u16` ending in the sentinel
 `0x7FFF` that `0x8001452c` block-copies out with `lwl`/`lwr`, which is bytes
 `0x74..0x83` — minus `0x47` in L1: **102 cells in L1 and 103 in L2**, against
-the 97 symbols the Russian class names need in L1 and 94 in L2.
+the class-only demand. The joint small-font codebook applies further exclusions
+for decoder branches and preserved labels; it has 99 safe source bytes in each
+game for the current 94 L1 / 95 L2 class-and-name units.
 
 The voicing tables at `0x80077FC0` and `0x80077FEC` lie inside the table's span
 too, at bytes `0x84..0x98` and `0x9A..0x9E`, and the build *does* hand those
@@ -577,29 +626,22 @@ Two limits shape the encoding, and the build enforces both:
   `0x800395c0` copies the converted string onward until a NUL, so an embedded
   zero truncates the name.
 
-Worked through the built executable, the pool's `3f 66 5d 6e` becomes codes
-`3e 14 0f 49`, slots 52, 10, 5, 63, and the glyphs `Боец`.
+Worked through the current L1 executable, the pool's `42 88 62 9c` becomes
+plane slots 81, 31, 18, 104 and the glyphs `Боец`.
 
 **The field is ten cells.** Text starts at x=136 on a twelve-pixel pitch and
 the card's frame stands at x≈256, so an eleventh character runs past it: 33 of
 the 131 Russian class names in L1 are too long as written.
 
-**Long names are fitted with pair glyphs, a whole word at a time.** A cell may
-hold two letters drawn into one 12x12 tile, the way the script's own text does.
-The build gives each name the layout that introduces the fewest new pairs, but
-under one rule: a word is drawn either wholly in pair cells or wholly in single
-ones, never both, so the letters never change density inside a word. A
-separator is its own single cell, which is what lets `Мастер меча` pair
-`Мастер` alone and come to eight cells. Pairing a word therefore needs an even
-number of letters; a name that is one odd word longer than the field cannot be
-laid out at all, and the build stops and names it rather than mixing densities.
-Two of them, `Крестоносец` and `Призыватель`, are shortened in
-`class_names.tsv` instead. Layouts are chosen per game, so a name shared by
-both discs may be split differently in each.
-
-The small-font screens are not covered by this. They decode the same bytes
-arithmetically, `byte - 0x35`, onto occupied small-font slots, so the class
-label on the equipment screen is wrong until those decoders are handled.
+**Long labels use deterministic pair glyphs.** A cell may hold two letters
+drawn into one tile, the same packing principle used by script text. The joint
+planner enumerates every non-overlapping pair placement that meets the field
+limit, favours layouts that introduce the fewest shared pair units, then prunes
+any pair no label still requires. It operates over both class labels and
+character names, because they share the source codebook and small atlas.
+Layouts are chosen per game, so a label shared by both games may be split
+differently. The small-font hooks described above map those same units to the
+8x8 atlas, so the plane and small-font paths consume one representation.
 
 An earlier attempt gave the class strings a private single-byte alphabet in
 asset `#0` and patched the two small-font decoders; it left the card in
