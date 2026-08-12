@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Translate the tile-font UI strings and redraw the glyphs they need.
+"""Translate EXE and MAP.DAT tile-font UI and redraw the glyphs it needs.
 
 The strings `l12_uistrings` finds are laid out by position: the options screen
 is fifteen six-character labels in one run, and a cursor lands on a fixed
@@ -22,7 +22,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from langrisser import imgdat
+from langrisser import imgdat, l12_map
 from langrisser.game import add_game_args, game_from_args
 from langrisser.l12_classes import patch_labels
 from langrisser.l12_uistrings import (SPACE_CODE, code_runs, decode, harvest,
@@ -141,12 +141,13 @@ def listed_codes(data: bytes) -> set[int]:
 
 def plan_codes(pack: dict[str, str], charmap: dict[int, str],
                strings, data: bytes,
-               t_addr: int) -> tuple[dict[str, int], list[str],
+               t_addr: int, extra_values=()) -> tuple[dict[str, int], list[str],
                                      list[int], list[int]]:
     """Assign a character code to every cell of Russian the pack asks for."""
     wanted: list[str] = []
     values = [pack.get(decode(s.codes, charmap)) for s in strings]
     values += [v for k, v in pack.items() if explicit_record(k)]
+    values += list(extra_values)
     for value in values:
         if value is None:
             continue
@@ -215,8 +216,10 @@ def main() -> None:
     add_release_args(ap, default="l1-2-ps1-jp")
     ap.add_argument("--exe", required=True)
     ap.add_argument("--img-dat", default=None)
+    ap.add_argument("--map-dat", default=None)
     ap.add_argument("--out-exe", required=True)
     ap.add_argument("--out-img-dat", required=True)
+    ap.add_argument("--out-map-dat", default=None)
     ap.add_argument("--report", default=None)
     ap.add_argument("--assignments", default=None,
                     help="Slot table this build drew with. Class names are "
@@ -236,8 +239,16 @@ def main() -> None:
         pack = {}
 
     data, t_addr, _ = load_exe(exe_path)
+    map_src = (Path(args.map_dat) if args.map_dat else
+               Path("work", game.code, "extracted", "MAP.DAT"))
+    if args.map_dat and not map_src.is_file():
+        raise SystemExit(f"MAP.DAT not found: {map_src}")
+    map_data = map_src.read_bytes() if map_src.is_file() else None
+    map_strings = (l12_map.harvest(map_data, max(charmap))
+                   if map_data is not None else [])
+    map_values = [pack.get(decode(s.codes, charmap)) for s in map_strings]
     assignment, wanted, released, blank = plan_codes(pack, charmap, strings,
-                                                     data, t_addr)
+                                                     data, t_addr, map_values)
     out = bytearray(data)
     written = 0
     for source in strings:
@@ -252,6 +263,28 @@ def main() -> None:
         encoded = bytes(SPACE_CODE if not c.strip() else assignment[c] for c in cells)
         out[source.file_offset:source.file_offset + len(encoded)] = encoded
         written += 1
+
+    map_written = 0
+    if map_data is not None:
+        replacements = {}
+        for source in map_strings:
+            value = pack.get(decode(source.codes, charmap))
+            if value is None:
+                continue
+            cells = cells_of(value)
+            if len(cells) != len(source.codes):
+                raise SystemExit(
+                    f"MAP.DAT {decode(source.codes, charmap)!r} has "
+                    f"{len(source.codes)} cells, the pack gives {len(cells)}")
+            replacements[source] = tuple(
+                SPACE_CODE if not cell.strip() else assignment[cell]
+                for cell in cells)
+        rebuilt_map = l12_map.replace_strings(map_data, replacements)
+        map_written = len(replacements)
+        if args.out_map_dat:
+            Path(args.out_map_dat).write_bytes(rebuilt_map)
+        elif replacements:
+            raise SystemExit("MAP.DAT translations require --out-map-dat")
     # A record given by offset is not bounded by anything the scan can see, so
     # the one thing that can be checked is whether it swallows the datum next
     # to it: a byte some other `lui`/`addiu` pair names belongs to that code,
@@ -326,6 +359,7 @@ def main() -> None:
                 "translated_strings": written,
                 "allocated_characters": len(wanted),
                 "font_assets": sorted(payloads),
+                "translated_map_strings": map_written,
                 # The one part of the scheme resting on a scan that cannot be
                 # exhaustive, itemised rather than buried: if a screen comes
                 # back wrong, its glyph is in `overwritten`.
@@ -341,8 +375,8 @@ def main() -> None:
         Path(args.report).write_text(
             json.dumps(report, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8")
-    print(f"{game.code}: {written} UI strings, {len(wanted)} new characters "
-          f"in {len(payloads)} font assets")
+    print(f"{game.code}: {written} EXE UI strings, {map_written} MAP strings, "
+          f"{len(wanted)} new characters in {len(payloads)} font assets")
 
 
 if __name__ == "__main__":

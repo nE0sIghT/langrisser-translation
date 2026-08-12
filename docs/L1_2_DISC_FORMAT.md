@@ -41,7 +41,7 @@ understands the other. Sizes differ because Langrisser II is the larger game:
 | `CLASS.DAT` | `7,140` | `7,140` | unit classes |
 | `FIGHT.DAT` | `9,823` | `9,888` | battle tables |
 | `COL.DAT` | `3,840` | `2,880` | palettes |
-| `MAP.DAT` | `1,300` | `1,300` | map table |
+| `MAP.DAT` | `1,300` | `1,300` | compressed window-template tilemaps |
 | `VOICE.PAC` | `21,135,360` | `128,778,240` | speech |
 | `BG.DAT` | — | `4,091,904` | backgrounds |
 | `BGM.PAC`, `SE_SEQ.PAC`, `SE_VAB.PAC` | — | `9,158,656` + `1,057` + `946,176` | music and effects |
@@ -673,21 +673,41 @@ resolved explicitly rather than silently changing that term.
 screen and the unit command menu are all drawn with the tile font described
 above, not with `FONT.DAT`.
 
-**The main-menu save-load screen is not one of them.** This is the save-list
-screen opened through `Загрузка` (`LOAD`) in the main menu, not a pre-battle or
-scenario-loading screen. `LANG1.EXE` does hold `データがありません` at
-`0x800103c8` in tile-font codes. A RAM capture taken with that screen on display
-shows the patched Russian at that address and no occurrence anywhere in the two
-megabytes of the Japanese code sequence, while the screen keeps drawing
-Japanese — so that screen does not read that string.
-It does not use a font this repository has identified either: its `デ` is 16
-pixels wide and 14 tall on a 24-pixel line pitch and matches no glyph in
-`LANG1.IMG.DAT`, searched both as a flat 16 x 16 block and as the
-four-8 x 8-tile strip the tile font stores, over the 284 assets that decode.
-The serif `LOAD` plate above it matches nothing either. The screen is not out
-of reach — it draws `Проверка карты памяти` from this project's own text into a
-VRAM staging area at (864, 0) — but its producer is unidentified, and 61 of the
-345 assets still fail to decode.
+**The main-menu save-list screen uses the same tile font through `MAP.DAT`.**
+This is the screen opened through `Загрузка` (`LOAD`) in the main menu, not a
+pre-battle or scenario-loading screen. `LANG1.EXE` does hold
+`データがありません` at `0x800103c8`, but that literal belongs to another
+card-management path and is not the source used here.
+
+The active L1 chain is `0x80034838 -> 0x8001b44c / 0x80033af4`. The first
+function creates a 32 x 32 surface. `0x8001b44c` decompresses window-template
+type 7 for the `LOAD` heading, while `0x80033af4` composes the four save rows.
+A write breakpoint on the first visible `デ` stopped in the generic surface
+initializer at `0x8001a8c8`; its saved caller identified `0x80034838`. The
+surface's tile groups then matched the decoded templates exactly.
+
+`/LANG1/MAP.DAT` and `/LANG2/MAP.DAT` are byte-identical 1,300-byte
+containers. The first word is both the directory size and first payload offset:
+`0x3c`, so the directory has fifteen little-endian offsets describing fourteen
+payloads. Equal adjacent offsets denote an empty entry. Every non-empty payload
+is an independent stream using the same LZ codec as `IMG.DAT`. Its decoded
+form is:
+
+```text
+u8 width_in_tiles
+u8 height_in_tiles
+u16 tiles[width_in_tiles * height_in_tiles]
+```
+
+Tile-font characters occupy aligned 2 x 2 groups. For character code `c`, the
+four entries are `0x100 + c*4` through `0x103 + c*4`, in row-major order.
+Entry 3 is an 18 x 2 tilemap containing the nine characters
+`データがありません`; entry 7 is an 8 x 2 tilemap containing `LOAD`.
+`langrisser.l12_map` rebuilds the offset directory after recompression and
+refuses output larger than the original file. The standard build patches both
+entries through the common UI-cell allocator and injects a fixed-size
+`MAP.DAT` for each game. Runtime verification in L1 confirmed `Загрузка` and
+all four `Пусто` rows.
 
 `0x8001c248(surface, x, y, code)` expands one character code into the four
 8 x 8 tiles at `code * 4 + 0x100`; four tiles in a row of the texture unfold

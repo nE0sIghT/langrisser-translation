@@ -180,6 +180,8 @@ def main() -> None:
         src_exe = Path("work", game, "extracted", Path(exe_path).name)
         out_exe = build / f"{Path(exe_path).stem}.{lang.suffix}.EXE"
         out_ui = build / f"IMG.{game}.{lang.suffix}.ui.DAT"
+        src_map = Path("work", game, "extracted", "MAP.DAT")
+        out_map = build / f"MAP.{game}.{lang.suffix}.DAT"
         ui_report = build / f"ui.{game}.{lang.suffix}.json"
         if args.skip_ui:
             out_ui = out_img
@@ -188,7 +190,9 @@ def main() -> None:
             run("-m", "langrisser.l12_build_ui",
                 "--lang", args.lang, "--game", game, "--release", release.code,
                 "--exe", src_exe, "--img-dat", out_img,
+                "--map-dat", src_map,
                 "--out-exe", out_exe, "--out-img-dat", out_ui,
+                "--out-map-dat", out_map,
                 "--assignments", build_assignments,
                 "--report", ui_report)
             ui_data = json.loads(ui_report.read_text(encoding="utf-8"))
@@ -210,6 +214,8 @@ def main() -> None:
         (build / f"changes.{game}.{lang.suffix}.json").write_text(
             json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         injections[release.media_path("IMG.DAT", game)] = out_ui
+        if not args.skip_ui:
+            injections[release.media_path("MAP.DAT", game)] = out_map
         if not args.skip_ui:
             injections[exe_path] = out_exe
 

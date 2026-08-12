@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Find and decode the UI strings the Langrisser I & II executables hold.
 
-Screens that are not script - the title and load menus, the pre-battle menu,
-the shop, the options screen - are drawn with a tile font rather than the
-glyph plane. `0x8001c248(surface, x, y, code)` turns one byte into the four
-8x8 tiles at `code * 4 + 0x100`, so a string is one byte per character and the
-character set is `data/common/font_mapping/l1_2_ui_font_map.csv`.
+Screens that are not script - the title menu, pre-battle menu, shop and options
+screen - are drawn with a tile font rather than the glyph plane.
+`0x8001c248(surface, x, y, code)` turns one byte into the four 8x8 tiles at
+`code * 4 + 0x100`, so a string is one byte per character and the character set
+is `data/common/font_mapping/l1_2_ui_font_map.csv`.
 
-There is no offset table: each string is a literal that the compiler reaches
-with a hard-coded `lui`/`addiu` pair, so they are found by walking the code
-for those pairs and following them into the data the executable ships with.
+This module covers EXE-held strings. They have no offset table: each literal is
+reached with a hard-coded `lui`/`addiu` pair, so they are found by walking the
+code for those pairs. Window-template strings live in MAP.DAT and are handled
+by `l12_map` instead.
 """
 from __future__ import annotations
 
