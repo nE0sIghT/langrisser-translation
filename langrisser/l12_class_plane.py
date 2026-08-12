@@ -369,9 +369,9 @@ def _written_register(word: int) -> int | None:
     """
     op = word >> 26
     if op == 0:                                     # SPECIAL
-        if word & 0x3F in (0x08, 0x0C, 0x0D, 0x18, 0x19, 0x1A, 0x1B,
-                           0x10, 0x12):
-            return None                             # jr, syscall, mult, mthi
+        if word & 0x3F in (0x08, 0x0C, 0x0D, 0x11, 0x13,
+                           0x18, 0x19, 0x1A, 0x1B):
+            return None                             # no general-register result
         return (word >> 11) & 31
     if op == 1:                                     # REGIMM: only the linking
         return 31 if (word >> 16) & 0x1E == 0x10 else None    # forms write $ra

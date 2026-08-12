@@ -12,9 +12,11 @@ font in IMG.DAT asset 0.
 
 What remains here of the small-font scheme — `_patch_decoders`, `_alphabet`,
 `_patch_small_font`, and the private alphabet in the blank range `0xAE..0xFF`
-— is **not** the card's path and is not run by the build. It is kept because
-the hire and equipment screens do decode the pool with the small font, and
-that is the machinery those screens will need; see `work/l1-2/PLAN.md`.
+— is **not** the card's path and is not run by the build. It is retained only
+as a quarantined prototype: it patches two of the three decoders globally and
+does not preserve other pools which share them, so it must not be enabled or
+treated as the implementation for the hire and equipment screens. See
+`work/l1-2/PLAN.md`.
 """
 from __future__ import annotations
 

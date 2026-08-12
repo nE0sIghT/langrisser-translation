@@ -466,21 +466,32 @@ three separate decoders**, and a translation has to satisfy every one of them:
 
 | Reached by | L1 | L2 | Shape |
 | --- | --- | --- | --- |
-| `0x800454c4` | `0x800455C4`, `0x800455C8` | `0x80043E08`, `0x80043E0C` | on `$a0`; `0xDE`/`0xDF` -> `0x70`/`0x71`; `0x47` -> `0x8F`; `0xB1`+ -> `-0x70`; `0xB0` -> `0x6E`; `0xA5` -> `0x20`; `0x20` -> `0x40`; below `0x3A` -> `-0x1E` |
-| `0x80055610` | `0x800556DC`, `0x800556E0` | `0x800540C4`, `0x800540C8` | the same |
-| `0x8002f31c` | `0x8002F404` | `0x8002DEF0` | on `$a3`; the same except no `0x47`, `0x20` or `below 0x3A` branch |
+| first `$a0` decoder | `0x800454C4`; default at `0x800455C8`; additionally `0x47` -> `0x8F` | `0x80043D08`; default at `0x80043E0C`; additionally `0xA6` -> `0xAD` | the common branches below, plus the release-specific branch shown here |
+| second `$a0` decoder | `0x80055610`; default at `0x800556E0` | `0x80053FF8`; default at `0x800540C8` | the common branches below; no `0x47` or `0xA6` branch |
+| `$a3` decoder | `0x8002F31C`; default at `0x8002F404` | `0x8002DE08`; default at `0x8002DEF0` | no `0x47`/`0xA6`, `0x20` or below-`0x3A` branch |
 
-All three compute `byte - 0x35` for the rest, which addresses cells
-`0x05..0x7B` — glyphs that are occupied, not blank. The third subtracts in
-`$a3`, which is why a search for `addiu $a0, $a0, -0x35` finds only the first
-two. What they agree on matters more than what they do not: `0xA5` and `0xB0`
-are answered before the subtraction in every one of them, and both are bytes
-the class encoder would otherwise hand out.
+All three answer `0xDE`/`0xDF` with `0x70`/`0x71`, subtract `0x70` from
+`0xB1` and above, map `0xB0` to `0x6E` and `0xA5` to `0x20`, then compute
+`byte - 0x35` for the rest. The two `$a0` decoders additionally map `0x20` to
+`0x40` and subtract `0x1E` below `0x3A`. The `$a3` decoder subtracts in `$a3`,
+which is why a search for `addiu $a0, $a0, -0x35` finds only the first two.
+For class-pool inputs the common default addresses cells `0x05..0x7A`, glyphs
+that are occupied, not blank. Per-game assignment must also exclude every
+release-specific interception: `0x47`, `0xA5`, `0xB0` in L1 and `0xA5`,
+`0xA6`, `0xB0` in L2.
 
 Asset `#0` is blank at `0x00`, `0x0B..0x0C`, `0x1E`, `0x40` and `0xAE..0xFF`
-and nowhere else — 82 cells in one run. Since a decoder is a single `addiu`,
-it can only slide the whole alphabet, and the assigned source bytes span 114
-values, so no constant fits them all into free cells.
+and nowhere else: 87 cells total, 82 of them in the one contiguous run
+`0xAE..0xFF`. Since the current class layout needs 97 distinct cells in L1 and
+94 in L2, no constant can place every class unit in blank cells.
+
+Changing the default subtraction is global, not private to classes. In L1 the
+same decoders consume the character-name table at `0x8007A940`; that table
+contains `0xA7`, `0xA8` and `0xAA..0xAF`, all of which take the default branch.
+A global slide therefore corrupts names unless every affected pool is
+re-encoded atomically, or the translated pools are routed through a
+context-specific branch which leaves unrelated inputs unchanged. Merely
+drawing new cells in the blank run does not make a global decoder patch safe.
 
 The fourth is not a fifth renderer: `0x800395c0` clears a VRAM rectangle,
 converts the name into a 24-byte local, writes control byte 8 in front of it
