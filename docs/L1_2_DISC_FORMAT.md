@@ -657,11 +657,14 @@ Two properties govern a translation:
   text. Pointers are not the only way to name a glyph, either: a routine can
   build a label in registers and store it nowhere, as the shop's heading does,
   so `immediate_codes` also keeps every code a function that reaches the
-  character writer loads as a constant, in any register. On those rules
-  Langrisser I frees 10 codes and Langrisser II 15, for budgets of 36 and 41
-  cells. Neither rule is a proof of freedom — a code named through `$gp`, an
-  index or a table this scan does not model would still slip through — so the
-  budget is spent knowing it rests on an incomplete inventory. `l12_build_ui` does the
+  character writer loads as a constant, in any register. A run is excused only
+  for as far as this build actually overwrites it, by address and length, so
+  what a run holds past the translation still counts. On those rules Langrisser
+  I frees 10 codes and Langrisser II 12, for budgets of 36 and 38 cells against
+  the 36 the pack spends. Neither rule is a proof of freedom — a code named
+  through `$gp`, an index or a table this scan does not model would still slip
+  through — so the budget is spent knowing it rests on an incomplete inventory,
+  and the build reports which Japanese glyphs it overwrote. `l12_build_ui` does the
   assignment, redraws the font assets and rewrites the executables.
 
 Two earlier readings of these screens were wrong and are withdrawn: that they

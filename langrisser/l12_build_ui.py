@@ -141,7 +141,7 @@ def listed_codes(data: bytes) -> set[int]:
 
 def plan_codes(pack: dict[str, str], charmap: dict[int, str],
                strings, data: bytes,
-               t_addr: int) -> tuple[dict[str, int], list[str]]:
+               t_addr: int) -> tuple[dict[str, int], list[str], list[int]]:
     """Assign a character code to every cell of Russian the pack asks for."""
     wanted: list[str] = []
     values = [pack.get(decode(s.codes, charmap)) for s in strings]
@@ -175,13 +175,23 @@ def plan_codes(pack: dict[str, str], charmap: dict[int, str],
     # because code 0 is `ア` and a label containing it looks like it ends
     # there. `l12_uistrings.code_runs` reads for that question instead, past a
     # single NUL and keeping what it has when a run turns into something else.
+    #
+    # And what stops needing a glyph is not a run whose text the pack happens
+    # to carry — it is the bytes this build actually overwrites. A run is
+    # therefore excused only for as far as it is rewritten, by address and
+    # length, and whatever the run holds past that still counts.
     highest = max(FONT_ASSETS) + CODES_PER_ASSET
     blank = [c for c in range(1, highest) if c not in charmap and c != SPACE_CODE]
+    rewritten = {s.address: s.length for s in strings
+                 if pack.get(decode(s.codes, charmap)) is not None}
+    for key in pack:
+        record = explicit_record(key)
+        if record is not None:
+            rewritten[t_addr + record[0] - EXE_HEADER] = record[1]
     kept = {c
-            for _, codes in code_runs(data, t_addr, len(data) - EXE_HEADER,
-                                      max(charmap))
-            if decode(codes, charmap) not in pack
-            for c in codes}
+            for address, codes in code_runs(data, t_addr,
+                                            len(data) - EXE_HEADER, max(charmap))
+            for c in codes[rewritten.get(address, 0):]}
     kept.update(c for c, ch in charmap.items() if ch.isascii())
     kept.update({0, SPACE_CODE})
     kept.update(listed_codes(data))
@@ -193,7 +203,7 @@ def plan_codes(pack: dict[str, str], charmap: dict[int, str],
             f"{len(wanted)} cells need a character code; {len(blank)} cells are "
             f"blank and {len(released)} are released by this pack - "
             f"{len(free)} in all. Shorten or drop strings in ui_strings.tsv")
-    return {cell: free[i] for i, cell in enumerate(wanted)}, wanted
+    return {cell: free[i] for i, cell in enumerate(wanted)}, wanted, released
 
 
 def main() -> None:
@@ -225,7 +235,8 @@ def main() -> None:
         pack = {}
 
     data, t_addr, _ = load_exe(exe_path)
-    assignment, wanted = plan_codes(pack, charmap, strings, data, t_addr)
+    assignment, wanted, released = plan_codes(pack, charmap, strings, data,
+                                              t_addr)
     out = bytearray(data)
     written = 0
     for source in strings:
@@ -310,6 +321,12 @@ def main() -> None:
                 "translated_strings": written,
                 "allocated_characters": len(wanted),
                 "font_assets": sorted(payloads),
+                # Which Japanese glyphs this build overwrote, so the one part
+                # of the scheme that rests on an incomplete scan is visible
+                # rather than buried: if a screen comes back wrong, it is one
+                # of these.
+                "released_codes": [[c, charmap[c]] for c in released
+                                   if c in set(assignment.values())],
             },
             "classes": class_report,
         }
