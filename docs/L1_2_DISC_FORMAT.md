@@ -466,15 +466,21 @@ three separate decoders**, and a translation has to satisfy every one of them:
 
 | Reached by | L1 | L2 | Shape |
 | --- | --- | --- | --- |
-| `0x800454c4` | `0x800455C4`, `0x800455C8` | `0x80043E08`, `0x80043E0C` | on `$a0`; branches `0x47` and `0x20`; `0xA5` -> `0x40` |
+| `0x800454c4` | `0x800455C4`, `0x800455C8` | `0x80043E08`, `0x80043E0C` | on `$a0`; `0xDE`/`0xDF` -> `0x70`/`0x71`; `0x47` -> `0x8F`; `0xB1`+ -> `-0x70`; `0xB0` -> `0x6E`; `0xA5` -> `0x20`; `0x20` -> `0x40`; below `0x3A` -> `-0x1E` |
 | `0x80055610` | `0x800556DC`, `0x800556E0` | `0x800540C4`, `0x800540C8` | the same |
-| `0x8002f31c` | `0x8002F404` | `0x8002DEF0` | on `$a3`; no `0x47` or `0x20` branch; `0xA5` -> `0x20`; `0xDE`/`0xDF` -> `0x70`/`0x71`; `0xB1` and above -> `-0x70` |
+| `0x8002f31c` | `0x8002F404` | `0x8002DEF0` | on `$a3`; the same except no `0x47`, `0x20` or `below 0x3A` branch |
 
-They agree only on `0x3A..0x83` except `0x47`, where all of them compute
-`byte - 0x35` — which addresses slots `0x05..0x4E`, glyphs that are occupied,
-not blank. The third subtracts in `$a3`, which is why a search for
-`addiu $a0, $a0, -0x35` finds only the first two, and it disagrees on `0xA5`,
-a byte the class encoder does hand out.
+All three compute `byte - 0x35` for the rest, which addresses cells
+`0x05..0x7B` — glyphs that are occupied, not blank. The third subtracts in
+`$a3`, which is why a search for `addiu $a0, $a0, -0x35` finds only the first
+two. What they agree on matters more than what they do not: `0xA5` and `0xB0`
+are answered before the subtraction in every one of them, and both are bytes
+the class encoder would otherwise hand out.
+
+Asset `#0` is blank at `0x00`, `0x0B..0x0C`, `0x1E`, `0x40` and `0xAE..0xFF`
+and nowhere else — 82 cells in one run. Since a decoder is a single `addiu`,
+it can only slide the whole alphabet, and the assigned source bytes span 114
+values, so no constant fits them all into free cells.
 
 The fourth is not a fifth renderer: `0x800395c0` clears a VRAM rectangle,
 converts the name into a 24-byte local, writes control byte 8 in front of it
