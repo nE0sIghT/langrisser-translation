@@ -624,11 +624,13 @@ resolved explicitly rather than silently changing that term.
 screen and the unit command menu are all drawn with the tile font described
 above, not with `FONT.DAT`.
 
-**The pre-game load menu is not one of them**, though `LANG1.EXE` does hold
-`データがありません` at `0x800103c8` in tile-font codes. A RAM capture taken
-with that screen on display shows the patched Russian at that address and no
-occurrence anywhere in the two megabytes of the Japanese code sequence, while
-the screen keeps drawing Japanese — so that screen does not read that string.
+**The main-menu save-load screen is not one of them.** This is the save-list
+screen opened through `Загрузка` (`LOAD`) in the main menu, not a pre-battle or
+scenario-loading screen. `LANG1.EXE` does hold `データがありません` at
+`0x800103c8` in tile-font codes. A RAM capture taken with that screen on display
+shows the patched Russian at that address and no occurrence anywhere in the two
+megabytes of the Japanese code sequence, while the screen keeps drawing
+Japanese — so that screen does not read that string.
 It does not use a font this repository has identified either: its `デ` is 16
 pixels wide and 14 tall on a 24-pixel line pitch and matches no glyph in
 `LANG1.IMG.DAT`, searched both as a flat 16 x 16 block and as the
