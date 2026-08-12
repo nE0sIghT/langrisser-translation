@@ -768,6 +768,38 @@ Two properties govern a translation:
   what is left spare. `l12_build_ui` does the
   assignment, redraws the font assets and rewrites the executables.
 
+Some labels have no byte string at all. Both executables build the same four
+labels in code, and `l12_build_ui` recognises their instruction shapes rather
+than assuming either executable's addresses:
+
+| Label | L1 producer | L2 producer | Representation |
+| --- | --- | --- | --- |
+| `アイテム装備` | loop at `0x8003765c` | loop at `0x80035f50` | codes `0..5` in order |
+| `指揮官` | loops calling at `0x8002ffd0`, `0x80030528` | loops calling at `0x8002eabc`, `0x8002ef78` | codes `0x0a..0x0c` in order |
+| `決定` | calls at `0x80030d04`, `0x80030d18` | calls at `0x8002f754`, `0x8002f768` | immediate codes `0xa0`, `0x32` |
+| `戦果報告` | calls at `0x8005ec1c..0x8005ec58` | calls at `0x8005d148..0x8005d184` | immediate codes `0x3c`, `0x9b..0x9d` |
+
+The two loops cannot name arbitrary non-contiguous replacement codes, so their
+source glyph cells are redrawn in place. The two direct sequences have their
+`$a3` immediates changed to ordinary assigned codes. The build requires exactly
+one shop loop, two commander loops and one occurrence of each direct sequence;
+it refuses a changed executable before writing anything.
+
+The 60-cell and 30-cell option runs are complete fixed-position records. A
+language pack marks them `!reclaim:` only when it replaces the whole run. Their
+non-ASCII source codes, together with the patched direct-label codes, then stop
+being live and may be allocated to target cells. The sequential loop codes
+remain reserved. With the current Russian pack this supplies 32 proven
+replacement codes in addition to the 26 blank cells and the separately
+reported scan-based codes: 66 target cells are allocated, leaving two spare in
+L1 and four in L2. Reports keep the proven replacements separate from the ten
+L1 / twelve L2 scan candidates whose risk is described above.
+
+Runtime verification in L1 confirmed the code-built pre-battle and shop UI:
+the commander heading renders as `Отряд`, the shop heading as `Вещи`, and the
+hire confirmation as `OK`. The two small-font captions on the shop unit card
+are a separate path and are not covered by these tile-font producers.
+
 Two earlier readings of these screens were wrong and are withdrawn: that they
 draw `FONT.DAT` at 4/3 scale (the tile font is genuinely 16 x 16, and matching
 upscaled framebuffer samples against 1536 tiles produced coincidences), and

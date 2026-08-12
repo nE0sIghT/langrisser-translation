@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import struct
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -26,6 +27,7 @@ from langrisser import imgdat, l12_map
 from langrisser.game import add_game_args, game_from_args
 from langrisser.l12_classes import patch_labels
 from langrisser.l12_uistrings import (SPACE_CODE, code_runs, decode, harvest,
+                                      call_graph, enclosing, find_put_character,
                                       immediate_codes, load_exe,
                                       load_ui_charmap, pointer_references)
 from langrisser.project import add_language_args, language_from_args
@@ -37,10 +39,13 @@ CODES_PER_ASSET = 64
 CELL = 16
 INK, OUTLINE, CLEAR = 1, 3, 0
 EXE_HEADER = 0x800
+RECLAIM = "!reclaim:"
+FIXED = "!fixed:"
+PATCH = "!patch:"
 
 
 def read_pack(path: Path) -> dict[str, str]:
-    """Japanese string -> cells separated by `|`."""
+    """Japanese source/directive -> cells separated by `|`."""
     if not path.is_file():
         return {}
     out: dict[str, str] = {}
@@ -52,6 +57,20 @@ def read_pack(path: Path) -> dict[str, str]:
                 raise SystemExit(f"{path}: expected two columns, got {row}")
             out[row[0]] = row[1]
     return out
+
+
+def directive_source(key: str, prefix: str) -> str | None:
+    return key[len(prefix):] if key.startswith(prefix) else None
+
+
+def translated_value(pack: dict[str, str], source: str) -> str | None:
+    """Look up an ordinary or explicitly reclaimable source string."""
+    return pack.get(source, pack.get(RECLAIM + source))
+
+
+def directive_values(pack: dict[str, str], prefix: str) -> dict[str, str]:
+    return {source: value for key, value in pack.items()
+            if (source := directive_source(key, prefix)) is not None}
 
 
 EXPLICIT = "@"
@@ -72,6 +91,126 @@ def explicit_record(key: str) -> tuple[int, int] | None:
 
 def cells_of(value: str) -> list[str]:
     return [c for c in value.split("|")]
+
+
+def _jal_target(word: int, address: int) -> int:
+    return ((address + 4) & 0xF0000000) | ((word & 0x03FFFFFF) << 2)
+
+
+def _zero_immediate(word: int, register: int) -> int | None:
+    """Immediate loaded by addiu/ori register,$zero,value, if applicable."""
+    if word >> 26 not in (0x09, 0x0D):
+        return None
+    if ((word >> 21) & 31) or ((word >> 16) & 31) != register:
+        return None
+    return word & 0xFFFF
+
+
+def _slti(word: int, target: int, source: int, value: int) -> bool:
+    return (word >> 26 == 0x0A and (word >> 16) & 31 == target
+            and (word >> 21) & 31 == source and word & 0xFFFF == value)
+
+
+def _addiu(word: int, target: int, source: int, value: int) -> bool:
+    return (word >> 26 == 0x09 and (word >> 16) & 31 == target
+            and (word >> 21) & 31 == source and word & 0xFFFF == value)
+
+
+def _move(word: int, target: int, source: int) -> bool:
+    return (word >> 26 == 0 and word & 0x3F == 0x21
+            and (word >> 11) & 31 == target
+            and {(word >> 21) & 31, (word >> 16) & 31} == {0, source})
+
+
+def code_label_producers(data: bytes, t_addr: int, t_size: int
+                         ) -> dict[str, dict[str, object]]:
+    """Find fixed UI labels that are assembled by executable code.
+
+    The two executables place the functions at different addresses. Their
+    instruction shapes and source character codes are identical, so those are
+    the release signature: every expected producer must be found exactly once.
+    """
+    words = struct.unpack_from(f"<{t_size // 4}I", data, EXE_HEADER)
+    starts, _ = call_graph(data, t_addr, t_size)
+    writer = enclosing(starts, find_put_character(data, t_addr, t_size))
+    calls = [i for i, word in enumerate(words)
+             if word >> 26 == 3
+             and _jal_target(word, t_addr + i * 4) == writer]
+
+    # A direct label may load a3 before the call or in its delay slot. Keep the
+    # nearest load since the previous tile-writer call.
+    immediate: list[tuple[int, int, int]] = []
+    previous = -1
+    for call in calls:
+        found = [(i, _zero_immediate(words[i], 7))
+                 for i in range(max(previous + 1, call - 8), call + 2)]
+        found = [(i, value) for i, value in found if value is not None]
+        if found:
+            at, value = found[-1]
+            immediate.append((call, at, int(value)))
+        previous = call
+
+    def direct_sequence(source: str, codes: tuple[int, ...]) -> dict[str, object]:
+        matches = []
+        for start in range(len(immediate) - len(codes) + 1):
+            part = immediate[start:start + len(codes)]
+            if tuple(value for _, _, value in part) != codes:
+                continue
+            positions = [calls.index(call) for call, _, _ in part]
+            if positions != list(range(positions[0], positions[0] + len(codes))):
+                continue
+            if part[-1][0] - part[0][0] > 24:
+                continue
+            matches.append(part)
+        if len(matches) != 1:
+            raise SystemExit(
+                f"code-built label {source!r}: expected one direct producer, "
+                f"found {len(matches)}")
+        return {"mode": "patch", "source_codes": codes,
+                "immediate_offsets": tuple(EXE_HEADER + at * 4
+                                             for _, at, _ in matches[0])}
+
+    shop = []
+    commander = []
+    for call in calls:
+        if call + 3 >= len(words):
+            continue
+        has_zero_init = any(_move(words[i], 16, 0)
+                            for i in range(max(0, call - 64), call))
+        if (has_zero_init and _move(words[call + 1], 7, 16)
+                and _addiu(words[call + 2], 16, 16, 1)
+                and _slti(words[call + 3], 2, 16, 6)):
+            shop.append(call)
+        if (has_zero_init and _addiu(words[call + 1], 7, 16, 0x0A)
+                and _addiu(words[call + 2], 16, 16, 1)
+                and _slti(words[call + 3], 2, 16, 3)):
+            commander.append(call)
+    if len(shop) != 1:
+        raise SystemExit(f"shop heading: expected one producer, found {len(shop)}")
+    if len(commander) != 2:
+        raise SystemExit(
+            f"commander heading: expected two producers, found {len(commander)}")
+
+    return {
+        "アイテム装備": {"mode": "fixed", "source_codes": tuple(range(6)),
+                         "producer_count": len(shop)},
+        "指揮官": {"mode": "fixed", "source_codes": (0x0A, 0x0B, 0x0C),
+                "producer_count": len(commander)},
+        "決定": direct_sequence("決定", (0xA0, 0x32)),
+        "戦果報告": direct_sequence("戦果報告", (0x3C, 0x9B, 0x9C, 0x9D)),
+    }
+
+
+def encode_direct_cell(cell: str, assignment: dict[str, int],
+                       charmap: dict[int, str]) -> int:
+    """Encode a patched immediate, preferring an existing ASCII glyph."""
+    if not cell.strip():
+        return SPACE_CODE
+    native = {ch: code for code, ch in charmap.items()
+              if len(ch) == 1 and ch.isascii()}
+    if len(cell) == 1 and cell in native:
+        return native[cell]
+    return assignment[cell]
 
 
 def render_pair(text: str, font: ImageFont.FreeTypeFont) -> Image.Image:
@@ -140,12 +279,13 @@ def listed_codes(data: bytes) -> set[int]:
 
 
 def plan_codes(pack: dict[str, str], charmap: dict[int, str],
-               strings, data: bytes,
-               t_addr: int, extra_values=()) -> tuple[dict[str, int], list[str],
-                                     list[int], list[int]]:
+               strings, data: bytes, t_addr: int,
+               extra_values=(), patch_values=(),
+               reclaim_codes=frozenset(), reserved_codes=frozenset()
+               ) -> tuple[dict[str, int], list[str], list[int], list[int]]:
     """Assign a character code to every cell of Russian the pack asks for."""
     wanted: list[str] = []
-    values = [pack.get(decode(s.codes, charmap)) for s in strings]
+    values = [translated_value(pack, decode(s.codes, charmap)) for s in strings]
     values += [v for k, v in pack.items() if explicit_record(k)]
     values += list(extra_values)
     for value in values:
@@ -153,6 +293,15 @@ def plan_codes(pack: dict[str, str], charmap: dict[int, str],
             continue
         for cell in cells_of(value):
             if cell.strip() and cell not in wanted:
+                wanted.append(cell)
+    # Direct code labels may use native ASCII cells such as O/K. Everything
+    # else needs an allocated and redrawn tile-font code.
+    native_ascii = {ch for ch in charmap.values()
+                    if len(ch) == 1 and ch.isascii()}
+    for value in patch_values:
+        for cell in cells_of(value):
+            if (cell.strip() and not (len(cell) == 1 and cell in native_ascii)
+                    and cell not in wanted):
                 wanted.append(cell)
 
     # Blank cells first: nothing can be drawing a blank. Then codes whose
@@ -185,7 +334,7 @@ def plan_codes(pack: dict[str, str], charmap: dict[int, str],
     highest = max(FONT_ASSETS) + CODES_PER_ASSET
     blank = [c for c in range(1, highest) if c not in charmap and c != SPACE_CODE]
     rewritten = {s.address: s.length for s in strings
-                 if pack.get(decode(s.codes, charmap)) is not None}
+                 if translated_value(pack, decode(s.codes, charmap)) is not None}
     for key in pack:
         record = explicit_record(key)
         if record is not None:
@@ -194,10 +343,16 @@ def plan_codes(pack: dict[str, str], charmap: dict[int, str],
             for address, codes in code_runs(data, t_addr,
                                             len(data) - EXE_HEADER, max(charmap))
             for c in codes[rewritten.get(address, 0):]}
-    kept.update(c for c, ch in charmap.items() if ch.isascii())
-    kept.update({0, SPACE_CODE})
     kept.update(listed_codes(data))
     kept.update(immediate_codes(data, t_addr, len(data) - EXE_HEADER, charmap))
+    # A `!reclaim:` record is stronger than the conservative scans above: its
+    # complete producer is replaced by this build. `!patch:` does the same for
+    # code-built immediates. Fixed sequential producers are the opposite: the
+    # source codes remain live and receive duplicate target glyphs in place.
+    kept.difference_update(reclaim_codes)
+    kept.update(c for c, ch in charmap.items() if ch.isascii())
+    kept.update({0, SPACE_CODE})
+    kept.update(reserved_codes)
     released = [c for c in sorted(charmap) if c not in kept]
     free = blank + released
     if len(wanted) > len(free):
@@ -238,7 +393,23 @@ def main() -> None:
         print(f"{game.code}: no UI strings translated")
         pack = {}
 
-    data, t_addr, _ = load_exe(exe_path)
+    data, t_addr, t_size = load_exe(exe_path)
+    producers = code_label_producers(data, t_addr, t_size)
+    fixed_values = directive_values(pack, FIXED)
+    patch_values = directive_values(pack, PATCH)
+    expected_directives = set(fixed_values) | set(patch_values)
+    unknown = expected_directives - set(producers)
+    if unknown:
+        raise SystemExit("unknown code-built UI label(s): " + ", ".join(sorted(unknown)))
+    for source, producer in producers.items():
+        mode = str(producer["mode"])
+        values = fixed_values if mode == "fixed" else patch_values
+        if source not in values:
+            raise SystemExit(f"missing !{mode}: translation for {source}")
+        if len(cells_of(values[source])) != len(producer["source_codes"]):
+            raise SystemExit(
+                f"{source!r} has {len(producer['source_codes'])} code cells, "
+                f"the pack gives {len(cells_of(values[source]))}")
     map_src = (Path(args.map_dat) if args.map_dat else
                Path("work", game.code, "extracted", "MAP.DAT"))
     if args.map_dat and not map_src.is_file():
@@ -246,13 +417,32 @@ def main() -> None:
     map_data = map_src.read_bytes() if map_src.is_file() else None
     map_strings = (l12_map.harvest(map_data, max(charmap))
                    if map_data is not None else [])
-    map_values = [pack.get(decode(s.codes, charmap)) for s in map_strings]
+    map_values = [translated_value(pack, decode(s.codes, charmap))
+                  for s in map_strings]
+    reclaim_sources = directive_values(pack, RECLAIM)
+    reclaim_codes: set[int] = set()
+    for source in reclaim_sources:
+        matches = [item for item in strings if decode(item.codes, charmap) == source]
+        if len(matches) != 1:
+            raise SystemExit(
+                f"reclaimable UI source {source!r}: expected one record, "
+                f"found {len(matches)}")
+        reclaim_codes.update(matches[0].codes)
+    for source in patch_values:
+        reclaim_codes.update(producers[source]["source_codes"])
+    reserved_codes = {
+        int(code) for source in fixed_values
+        for code in producers[source]["source_codes"]
+    }
     assignment, wanted, released, blank = plan_codes(pack, charmap, strings,
-                                                     data, t_addr, map_values)
+                                                     data, t_addr, map_values,
+                                                     patch_values.values(),
+                                                     reclaim_codes,
+                                                     reserved_codes)
     out = bytearray(data)
     written = 0
     for source in strings:
-        value = pack.get(decode(source.codes, charmap))
+        value = translated_value(pack, decode(source.codes, charmap))
         if value is None:
             continue
         cells = cells_of(value)
@@ -268,7 +458,7 @@ def main() -> None:
     if map_data is not None:
         replacements = {}
         for source in map_strings:
-            value = pack.get(decode(source.codes, charmap))
+            value = translated_value(pack, decode(source.codes, charmap))
             if value is None:
                 continue
             cells = cells_of(value)
@@ -310,14 +500,39 @@ def main() -> None:
             SPACE_CODE if not c.strip() else assignment[c] for c in cells)
         written += 1
 
+    patched_labels = 0
+    for source, value in patch_values.items():
+        producer = producers[source]
+        encoded = [encode_direct_cell(cell, assignment, charmap)
+                   for cell in cells_of(value)]
+        offsets = tuple(int(item) for item in producer["immediate_offsets"])
+        for offset, source_code, target_code in zip(
+                offsets, producer["source_codes"], encoded):
+            word, = struct.unpack_from("<I", out, offset)
+            if _zero_immediate(word, 7) != source_code:
+                raise SystemExit(
+                    f"{source!r} producer changed at file offset {offset:#x}")
+            struct.pack_into("<I", out, offset, (word & 0xFFFF0000) | target_code)
+            written_word, = struct.unpack_from("<I", out, offset)
+            if _zero_immediate(written_word, 7) != target_code:
+                raise SystemExit(f"{source!r} producer failed write-back")
+        patched_labels += 1
+
     img_src = Path(args.img_dat) if args.img_dat else Path(
         "work", game.code, "extracted", "IMG.DAT")
     archive = img_src.read_bytes()
     font = ImageFont.truetype(str(lang.font), size=lang.font_size)
+    glyphs = {code: text for text, code in assignment.items()}
+    for source, value in fixed_values.items():
+        for code, text in zip(producers[source]["source_codes"], cells_of(value)):
+            code = int(code)
+            if code in glyphs and glyphs[code] != text:
+                raise SystemExit(f"fixed UI glyph {code:#x} has two translations")
+            glyphs[code] = text
     payloads = {}
     for base, asset in sorted(FONT_ASSETS.items()):
-        codes = {c: t for t, c in assignment.items()
-                 if base <= c < base + CODES_PER_ASSET}
+        codes = {code: text for code, text in glyphs.items()
+                 if base <= code < base + CODES_PER_ASSET}
         if not codes:
             continue
         _, packed = imgdat.get_asset(archive, asset)
@@ -353,10 +568,14 @@ def main() -> None:
     Path(args.out_exe).write_bytes(bytes(out))
     Path(args.out_img_dat).write_bytes(rebuilt)
     if args.report:
+        complete_replacements = [c for c in released if c in reclaim_codes]
+        scan_released = [c for c in released if c not in reclaim_codes]
         report = {
             "game": game.code,
             "large_ui": {
                 "translated_strings": written,
+                "fixed_code_labels": len(fixed_values),
+                "patched_code_labels": patched_labels,
                 "allocated_characters": len(wanted),
                 "font_assets": sorted(payloads),
                 "translated_map_strings": map_written,
@@ -364,9 +583,12 @@ def main() -> None:
                 # exhaustive, itemised rather than buried: if a screen comes
                 # back wrong, its glyph is in `overwritten`.
                 "released_codes": {
-                    "available": [[c, charmap[c]] for c in released],
-                    "overwritten": [[c, charmap[c]] for c in released
-                                    if c in set(assignment.values())],
+                    "complete_replacements": [
+                        [c, charmap[c]] for c in complete_replacements],
+                    "scan_available": [[c, charmap[c]] for c in scan_released],
+                    "scan_overwritten": [
+                        [c, charmap[c]] for c in scan_released
+                        if c in set(assignment.values())],
                     "spare": len(blank) + len(released) - len(wanted),
                 },
             },
