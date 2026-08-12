@@ -77,6 +77,9 @@ class ClassLayout:
     decoder_calls: tuple[tuple[int, tuple[int, ...]], ...]
     small_intercepted: frozenset[int]
     preserved_pointer_tables: tuple[int, ...]
+    static_small_labels: tuple[
+        tuple[str, tuple[int, ...], tuple[int, ...]], ...]
+    static_small_map_regions: tuple[tuple[int, int], ...]
 
 
 def load_layout(release: ReleasePack, game: str) -> ClassLayout:
@@ -120,6 +123,16 @@ def load_layout(release: ReleasePack, game: str) -> ClassLayout:
             _integer(value) for value in raw["small_font_intercepted_sources"]),
         preserved_pointer_tables=tuple(
             _integer(value) for value in raw["small_font_preserved_pointer_tables"]),
+        static_small_labels=tuple(
+            (str(item["source"]),
+             tuple(_integer(value) for value in item["slots"]),
+             tuple(_integer(value) for value in item["offsets"]))
+            for item in raw.get("small_font_static_labels", [])
+        ),
+        static_small_map_regions=tuple(
+            (_integer(start), _integer(end))
+            for start, end in raw.get("small_font_static_map_regions", [])
+        ),
     )
 
 
@@ -613,7 +626,8 @@ def _preserved_small_strings(exe: bytes, text_address: int,
 
 
 def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
-                 lang: LanguagePack, assignments: Path
+                 lang: LanguagePack, assignments: Path,
+                 static_labels: dict[str, str] | None = None,
                  ) -> tuple[bytes, bytes, dict[str, object]]:
     """Translate class/name pools and every established renderer atomically."""
     from langrisser import l12_class_plane as plane
@@ -644,7 +658,33 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
                                for cell in cells) - slots.keys())
     if missing_slots:
         raise SystemExit("class plane has no slots for: " + repr(missing_slots))
-    custom = [unit for unit in units
+    static_labels = static_labels or {}
+    known_static = {source for source, _, _ in layout.static_small_labels}
+    unknown_static = set(static_labels) - known_static
+    if unknown_static:
+        raise SystemExit("unknown static small-font label(s): "
+                         + ", ".join(sorted(unknown_static)))
+    if static_labels:
+        missing_static = known_static - set(static_labels)
+        if missing_static:
+            raise SystemExit("missing !small: translation(s): "
+                             + ", ".join(sorted(missing_static)))
+    static_cells: dict[str, tuple[str, ...]] = {}
+    for source, source_slots, _ in layout.static_small_labels:
+        if source not in static_labels:
+            continue
+        cells = tuple(static_labels[source].split("|"))
+        if len(cells) != len(source_slots):
+            raise SystemExit(
+                f"static small-font label {source!r} has {len(source_slots)} "
+                f"cells, the pack gives {len(cells)}")
+        if any(len(cell) > 2 for cell in cells):
+            raise SystemExit(
+                f"static small-font label {source!r} has an oversized cell")
+        static_cells[source] = cells
+    small_units = units + sorted({cell for cells in static_cells.values()
+                                  for cell in cells if cell not in units})
+    custom = [unit for unit in small_units
               if unit != " " and unit not in VISUAL_ALIAS_SLOTS]
     available = sorted(EXPECTED_BLANK_SLOTS - {0})
     if len(custom) > len(available):
@@ -653,6 +693,45 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
             f"only {len(available)} are blank")
     small_slots = {" ": 0, **VISUAL_ALIAS_SLOTS,
                    **dict(zip(custom, available))}
+
+    static_report: list[dict[str, object]] = []
+    for source, source_slots, offsets in layout.static_small_labels:
+        if source not in static_cells:
+            continue
+        target_slots = tuple(
+            0 if not cell.strip() else small_slots[cell]
+            for cell in static_cells[source])
+        source_raw = struct.pack(f"<{len(source_slots)}H", *source_slots)
+        target_raw = struct.pack(f"<{len(target_slots)}H", *target_slots)
+        discovered: list[int] = []
+        for start, end in layout.static_small_map_regions:
+            cursor = start
+            while (found := exe.find(source_raw, cursor, end)) >= 0:
+                discovered.append(found)
+                cursor = found + 2
+        if tuple(discovered) != offsets:
+            raise SystemExit(
+                f"static small-font label {source!r}: release inventory "
+                f"{list(offsets)} does not match discovered copies "
+                f"{discovered}")
+        for offset in offsets:
+            if exe[offset:offset + len(source_raw)] != source_raw:
+                actual = exe[offset:offset + len(source_raw)].hex()
+                raise SystemExit(
+                    f"static small-font label {source!r} changed at "
+                    f"{offset:#x}: {actual}")
+            out[offset:offset + len(target_raw)] = target_raw
+            if out[offset:offset + len(target_raw)] != target_raw:
+                raise SystemExit(
+                    f"static small-font label {source!r} failed write-back "
+                    f"at {offset:#x}")
+        static_report.append({
+            "source": source,
+            "target": "".join(static_cells[source]),
+            "offsets": list(offsets),
+            "source_slots": list(source_slots),
+            "target_slots": list(target_slots),
+        })
 
     class_encoded = {
         target: bytes(encoding[cell] for cell in cells) + b"\0"
@@ -754,7 +833,8 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
                         f"class {index} ({target!r}) draws {drawn}, not {wanted}")
 
     glyph_codes = {unit: slot for unit, slot in small_slots.items()
-                   if unit in units and unit != " " and unit not in VISUAL_ALIAS_SLOTS}
+                   if unit in small_units and unit != " "
+                   and unit not in VISUAL_ALIAS_SLOTS}
     small_payload, packed_before, packed_after = _patch_small_font(
         archive, layout, glyph_codes, lang)
     report = {
@@ -775,6 +855,7 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
                         if glyph_codes else []),
         "decoder_hooks": hooks,
         "preserved_small_font_labels": preserved,
+        "static_small_font_labels": static_report,
         "small_font_asset": layout.small_font_asset,
         "small_font_packed_before": packed_before,
         "small_font_packed_after": packed_after,

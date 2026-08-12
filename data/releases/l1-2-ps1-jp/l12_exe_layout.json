@@ -27,6 +27,18 @@
       ],
       "small_font_intercepted_sources": ["0x47", "0xA5", "0xB0"],
       "small_font_preserved_pointer_tables": ["0x6EDD0", "0x6EDD4"],
+      "small_font_static_map_regions": [
+        ["0xA98", "0xB12"], ["0xB20", "0xB50"],
+        ["0xB90", "0xBC8"], ["0xC58", "0xCD4"],
+        ["0xD0C", "0xD58"], ["0xD70", "0xDA0"]
+      ],
+      "small_font_static_labels": [
+        {"source": "しきはんい", "slots": ["0x30", "0x31", "0x32", "0x33", "0x34"], "offsets": ["0xAAC", "0xC9C"]},
+        {"source": "しゅうせい", "slots": ["0x30", "0x35", "0x36", "0x37", "0x34"], "offsets": ["0xAE4", "0xCAA"]},
+        {"source": "MP", "slots": ["0x05", "0x06"], "offsets": ["0xAC0", "0xB44", "0xC70", "0xD1C", "0xD96"]},
+        {"source": "MV", "slots": ["0x05", "0x07"], "offsets": ["0xAD2", "0xBA4", "0xC8C", "0xD24"]},
+        {"source": "LV", "slots": ["0x0A", "0x07"], "offsets": ["0xB08", "0xB20", "0xD7E"]}
+      ],
       "small_font_asset": 0
     },
     "l2": {
@@ -56,6 +68,18 @@
       ],
       "small_font_intercepted_sources": ["0xA5", "0xA6", "0xB0"],
       "small_font_preserved_pointer_tables": ["0x6F370", "0x6F374"],
+      "small_font_static_map_regions": [
+        ["0xAA8", "0xB22"], ["0xB30", "0xB60"],
+        ["0xBA0", "0xBD8"], ["0xC68", "0xCE4"],
+        ["0xD18", "0xD64"], ["0xD7C", "0xDAC"]
+      ],
+      "small_font_static_labels": [
+        {"source": "しきはんい", "slots": ["0x30", "0x31", "0x32", "0x33", "0x34"], "offsets": ["0xABC", "0xCAC"]},
+        {"source": "しゅうせい", "slots": ["0x30", "0x35", "0x36", "0x37", "0x34"], "offsets": ["0xAF4", "0xCBA"]},
+        {"source": "MP", "slots": ["0x05", "0x06"], "offsets": ["0xAD0", "0xB54", "0xC80", "0xD28", "0xDA2"]},
+        {"source": "MV", "slots": ["0x05", "0x07"], "offsets": ["0xAE2", "0xBB4", "0xC9C", "0xD30"]},
+        {"source": "LV", "slots": ["0x0A", "0x07"], "offsets": ["0xB18", "0xB30", "0xD8A"]}
+      ],
       "small_font_asset": 0
     }
   }

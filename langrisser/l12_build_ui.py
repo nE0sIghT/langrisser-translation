@@ -42,6 +42,7 @@ EXE_HEADER = 0x800
 RECLAIM = "!reclaim:"
 FIXED = "!fixed:"
 PATCH = "!patch:"
+SMALL = "!small:"
 
 
 def read_pack(path: Path) -> dict[str, str]:
@@ -397,6 +398,7 @@ def main() -> None:
     producers = code_label_producers(data, t_addr, t_size)
     fixed_values = directive_values(pack, FIXED)
     patch_values = directive_values(pack, PATCH)
+    small_values = directive_values(pack, SMALL)
     expected_directives = set(fixed_values) | set(patch_values)
     unknown = expected_directives - set(producers)
     if unknown:
@@ -553,7 +555,7 @@ def main() -> None:
     if args.assignments:
         patched_exe, small_payload, class_report = patch_labels(
             bytes(out), archive, release, game.code, lang,
-            Path(args.assignments))
+            Path(args.assignments), small_values)
         out = bytearray(patched_exe)
         payloads[int(class_report["small_font_asset"])] = small_payload
 

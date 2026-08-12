@@ -797,8 +797,35 @@ L1 / twelve L2 scan candidates whose risk is described above.
 
 Runtime verification in L1 confirmed the code-built pre-battle and shop UI:
 the commander heading renders as `Отряд`, the shop heading as `Вещи`, and the
-hire confirmation as `OK`. The two small-font captions on the shop unit card
-are a separate path and are not covered by these tile-font producers.
+hire confirmation as `OK`.
+
+The unit-card captions are a separate fixed representation. They are not byte
+strings and do not pass through any of the three small-font decoders. The
+executables hold arrays of little-endian `u16` values, one direct asset-`#0`
+glyph slot per cell; a screen function copies each array to its stack frame
+and submits the resulting tilemap. The complete text inventory in these maps
+is `しきはんい`, `しゅうせい`, `MP`, `MV` and `LV`. Their release-specific
+locations are:
+
+| Label | Native slots | L1 file offsets | L2 file offsets |
+| --- | --- | --- | --- |
+| `しきはんい` | `30 31 32 33 34` | `0xAAC`, `0xC9C` | `0xABC`, `0xCAC` |
+| `しゅうせい` | `30 35 36 37 34` | `0xAE4`, `0xCAA` | `0xAF4`, `0xCBA` |
+| `MP` | `05 06` | `0xAC0`, `0xB44`, `0xC70`, `0xD1C`, `0xD96` | `0xAD0`, `0xB54`, `0xC80`, `0xD28`, `0xDA2` |
+| `MV` | `05 07` | `0xAD2`, `0xBA4`, `0xC8C`, `0xD24` | `0xAE2`, `0xBB4`, `0xC9C`, `0xD30` |
+| `LV` | `0A 07` | `0xB08`, `0xB20`, `0xD7E` | `0xB18`, `0xB30`, `0xD8A` |
+
+These offsets, native slot sequences and the bounds of every copied static-map
+region are release data in `l12_exe_layout.json`; target cells are `!small:`
+records in the language pack. `l12_classes.patch_labels` scans those regions
+and requires the discovered copies to equal the recorded offsets, then
+validates every native sequence before it writes anything, allocates all
+target cells through the same asset-`#0` codebook as class and character
+names, and reads every replacement back. Thus an added or omitted copy is a
+build failure rather than untranslated UI. If a pack supplies one static
+small-font label it must supply the complete set, so a partially translated
+map cannot build. The Russian mapping is `Зона`, `Попр.`, `ОМ`, `ОД` and `УР`
+respectively.
 
 Two earlier readings of these screens were wrong and are withdrawn: that they
 draw `FONT.DAT` at 4/3 scale (the tile font is genuinely 16 x 16, and matching
