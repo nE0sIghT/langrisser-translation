@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw, ImageFont
 from langrisser import imgdat
 from langrisser.game import add_game_args, game_from_args
 from langrisser.l12_class_plane import patch_classes
-from langrisser.l12_uistrings import (SPACE_CODE, decode, harvest,
+from langrisser.l12_uistrings import (SPACE_CODE, code_runs, decode, harvest,
                                       load_exe, load_ui_charmap,
                                       pointer_references)
 from langrisser.project import add_language_args, language_from_args
@@ -141,7 +141,7 @@ def listed_codes(data: bytes) -> set[int]:
 
 def plan_codes(pack: dict[str, str], charmap: dict[int, str],
                strings, data: bytes,
-               live=None) -> tuple[dict[str, int], list[str]]:
+               t_addr: int) -> tuple[dict[str, int], list[str]]:
     """Assign a character code to every cell of Russian the pack asks for."""
     wanted: list[str] = []
     values = [pack.get(decode(s.codes, charmap)) for s in strings]
@@ -159,27 +159,29 @@ def plan_codes(pack: dict[str, str], charmap: dict[int, str],
     # done in one pass rather than a string at a time.
     #
     # Code 0 is never handed out. It draws ア, but as a byte it also ends a
-    # string, so a label given it is cut off there and everything after it is
-    # lost. Latin and digits are never reused either: code that formats a
-    # number writes them and no scan for strings sees that.
+    # string this build writes, so a label given it would be cut off there.
+    # Latin and digits are never reused either: code that formats a number
+    # writes them and no scan for strings sees that.
     #
     # Neither are the codes an ascending run in the executable names. Spending
     # those was tried and the screens that read them - the commander list, the
     # shop's heading, the load menu - came back in Japanese or in fragments,
     # so whatever reads those runs is live and they are off limits.
     #
-    # What a code may be released against is the *wide* harvest, not the one
-    # this pack translates from. The narrow harvest keeps only strings a
-    # function classified as text-drawing reaches, and that classifier is
-    # incomplete: a string it rejects is still drawn, and handing its codes out
-    # redraws live Japanese as Russian. So releasing is judged against every
-    # string the scan can decode at all, and only translating is judged against
-    # the strings we are confident are drawn.
+    # What a code may be released against is not the harvest at all. The
+    # harvest is what the build *writes*, and it is bounded the way the engine
+    # reads: to a terminator. Freeing a code is the opposite question — has
+    # anything anywhere named it — and there a terminator proves nothing,
+    # because code 0 is `ア` and a label containing it looks like it ends
+    # there. `l12_uistrings.code_runs` reads for that question instead, past a
+    # single NUL and keeping what it has when a run turns into something else.
     highest = max(FONT_ASSETS) + CODES_PER_ASSET
     blank = [c for c in range(1, highest) if c not in charmap and c != SPACE_CODE]
-    kept = {c for s in (live if live is not None else strings)
-            if decode(s.codes, charmap) not in pack
-            for c in s.codes}
+    kept = {c
+            for _, codes in code_runs(data, t_addr, len(data) - EXE_HEADER,
+                                      max(charmap))
+            if decode(codes, charmap) not in pack
+            for c in codes}
     kept.update(c for c, ch in charmap.items() if ch.isascii())
     kept.update({0, SPACE_CODE})
     kept.update(listed_codes(data))
@@ -217,13 +219,12 @@ def main() -> None:
     pack = read_pack(lang.root / "ui_strings.tsv")
     exe_path = Path(args.exe)
     strings = harvest(exe_path)
-    live = harvest(exe_path, drawn_only=False)
     if not pack:
         print(f"{game.code}: no UI strings translated")
         pack = {}
 
     data, t_addr, _ = load_exe(exe_path)
-    assignment, wanted = plan_codes(pack, charmap, strings, data, live)
+    assignment, wanted = plan_codes(pack, charmap, strings, data, t_addr)
     out = bytearray(data)
     written = 0
     for source in strings:

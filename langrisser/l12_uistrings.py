@@ -114,6 +114,52 @@ def read_string(data: bytes, t_addr: int, address: int, limit: int,
     return tuple(codes) if len(codes) >= MIN_LENGTH else None
 
 
+PADDING_NULS = 2        # this many zeros in a row end a run; one is a character
+
+
+def code_runs(data: bytes, t_addr: int, t_size: int,
+              limit: int) -> list[tuple[int, tuple[int, ...]]]:
+    """Every run of character codes an `lui`/`addiu` pair points at.
+
+    `read_string` stops at the first `0x00`, which is right for a string the
+    build is going to *write*: it must not run past what the engine reads. It
+    is wrong for deciding which codes are free, because code 0 is `ア` — so a
+    label containing it looks like it ends there, and everything after it looks
+    unused. `アイテム装備` is `00 01 02 03 04 05` and sits in exactly such a
+    run; releasing the codes behind it is what once drew `置` and `属` in
+    Russian on the pre-battle menu.
+
+    So this reads the other way: a single `0x00` is a character, two in a row
+    are padding, a byte outside the character set ends the run, and whatever
+    was read up to that point still counts. Nothing is discarded, because a
+    code seen anywhere is a code that must not be handed out.
+    """
+    named = frozenset(pointer_references(data, t_addr, t_size))
+    runs: list[tuple[int, tuple[int, ...]]] = []
+    for address in sorted(named):
+        offset = address - t_addr + EXE_HEADER
+        if not EXE_HEADER <= offset < EXE_HEADER + t_size:
+            continue
+        codes: list[int] = []
+        zeros = 0
+        while offset < EXE_HEADER + t_size and len(codes) <= 256:
+            if codes and t_addr + offset - EXE_HEADER in named:
+                break
+            byte = data[offset]
+            if byte > limit:
+                break
+            zeros = zeros + 1 if byte == TERMINATOR else 0
+            if zeros >= PADDING_NULS:
+                break
+            codes.append(byte)
+            offset += 1
+        while codes and codes[-1] == TERMINATOR:
+            codes.pop()
+        if len(codes) >= MIN_LENGTH:
+            runs.append((address, tuple(codes)))
+    return runs
+
+
 TILE_BASE = 0x100
 CALLER_DEPTH = 3
 
