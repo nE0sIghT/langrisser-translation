@@ -1,12 +1,20 @@
 #!/usr/bin/env python3
-"""Translate L1/L2 executable class tables and their dedicated small font.
+"""Read, pack and re-point the L1/L2 executable class pool.
 
-The class card does not read the full-width copy in SCEN.DAT.  It indexes a
-255-entry pointer table in the game executable and draws its NUL-terminated
-JIS X 0201 strings with 8x8 glyphs from IMG.DAT asset 0.  The release layout
-describes the pointer table, the two original string regions, and the two
-class-only byte decoders.  Target strings use a private one-byte alphabet
-whose glyphs occupy the verified blank range 0xAE..0xFF.
+A 255-entry pointer table in each executable holds NUL-terminated JIS X 0201
+strings. This module owns the pool itself — the release layout, the pointers,
+the string regions and the packing — and nothing about how the strings are
+drawn, because they are drawn more than one way.
+
+`l12_class_plane` owns the renderer the unit card uses: the pool byte goes
+through the converter and lands on the 12x12 `FONT.DAT` plane, not on the 8x8
+font in IMG.DAT asset 0.
+
+What remains here of the small-font scheme — `_patch_decoders`, `_alphabet`,
+`_patch_small_font`, and the private alphabet in the blank range `0xAE..0xFF`
+— is **not** the card's path and is not run by the build. It is kept because
+the hire and equipment screens do decode the pool with the small font, and
+that is the machinery those screens will need; see `work/l1-2/PLAN.md`.
 """
 from __future__ import annotations
 

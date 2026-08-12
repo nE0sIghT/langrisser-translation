@@ -346,26 +346,38 @@ def drawn_slots(pool: bytes, exe: bytes, text_address: int,
     return out
 
 
+SENTINEL = 0x7FFF       # closes the second array in a live span
+
+
 def check_live_spans(exe: bytes, text_address: int,
                      converter: Converter) -> None:
-    """Refuse a live span the game does not actually read from outside.
+    """Refuse a live span this executable does not agree with, at both ends.
 
-    The spans are the reason a third of the table is off limits, so a wrong
-    one costs cells at best and corrupts data at worst. Each is confirmed the
-    same way it was found: some `lui`/`addiu` pair outside the converter builds
-    its address.
+    The spans are the reason a sixth of the table is off limits, so a wrong one
+    costs cells at best and corrupts data at worst — and a length is as easy to
+    get wrong as an address. Both ends are therefore checked against the
+    binary: the start because some `lui`/`addiu` pair outside the converter
+    builds it, which is how the span was found in the first place, and the end
+    because the second of the two `u16` arrays it covers closes on `0x7fff`.
+    A span one entry short would leave that sentinel outside itself.
     """
     from langrisser.l12_uistrings import pointer_references
 
     text_size = struct.unpack_from("<I", exe, 0x1C)[0]
     refs = pointer_references(exe, text_address, text_size)
-    for start, _ in converter.live:
+    for start, end in converter.live:
         outside = [site for site in refs.get(start, [])
                    if not converter.address <= site < converter.address + 0x200]
         if not outside:
             raise SystemExit(
                 f"no code outside the converter builds {start:#x}; the live "
                 f"span in the release layout does not match this executable")
+        last, = struct.unpack_from(
+            "<H", exe, end - 2 - text_address + EXE_HEADER)
+        if last != SENTINEL:
+            raise SystemExit(
+                f"live span {start:#x}..{end:#x} ends on {last:#06x}, not the "
+                f"{SENTINEL:#06x} that closes it; its length is wrong")
 
 
 def patch_classes(exe: bytes, release, game: str, lang, assignments: Path):
@@ -392,6 +404,10 @@ def patch_classes(exe: bytes, release, game: str, lang, assignments: Path):
         struct.pack_into("<I", out, layout.pointer_table + index * 4,
                          locations[target])
     written = patch_table(out, text_address, encoding, slots, converter)
+    for start, end in converter.live:
+        low = start - text_address + EXE_HEADER
+        if out[low:low + end - start] != exe[low:low + end - start]:
+            raise SystemExit(f"the live span at {start:#x} was overwritten")
 
     # Read the executable back the way the game will: follow each pointer,
     # convert the bytes it finds with the table just written, and require the

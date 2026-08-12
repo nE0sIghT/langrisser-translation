@@ -512,9 +512,11 @@ decodes the routine in the executable in front of it — the `lui`/`addiu` pair
 that builds the table, the two `sltiu` bounds that give `0x3A..0xB0`, and every
 `addiu $v0, $zero, imm` a `bne` compares the source byte with — and refuses to
 write anything it cannot recognise. The release layout supplies only the
-converter's address and the spans inside its table that other code reads, and
-the build confirms each span by finding an `lui`/`addiu` for it outside the
-converter.
+converter's address and the spans inside its table that other code reads. Each
+span is checked at both ends — its start because some `lui`/`addiu` outside the
+converter builds it, its end because the second of the two `u16` arrays it
+covers closes on `0x7FFF` — and compared with the original once more after the
+table is written.
 
 What that leaves free is `0x3A..0xB0` minus the block another function reads —
 `0x80077FA0..0x80077FBF`, two arrays of eight `u16` ending in the sentinel
@@ -621,12 +623,8 @@ pairs and keeping the ones a function that reaches the character writer refers
 to. Both executables carry the same sixteen.
 
 That last filter is a confidence test, not a fact: dropping it turns up 137
-decodable strings in `LANG1.EXE` against 18. Most of the difference is data
-that happens to decode, but the filter is not sound in either direction, so the
-build uses each harvest for what it is good for — **translating** only from the
-filtered set, **releasing** a character code only against the unfiltered one.
-A code any decodable string still names is never handed to Russian, which is
-what stops a pass from redrawing live Japanese.
+decodable strings in `LANG1.EXE` against 18, most of it data that happens to
+decode. It bounds what the build **writes**, and nothing else.
 
 Character code 0 is `ア`, so a run of labels **cannot** be null-terminated
 and the engine reads fixed lengths instead. The pre-battle menu is one such
@@ -643,14 +641,20 @@ Two properties govern a translation:
   writes cells, one per original character.
 - **A cell is sixteen pixels.** Too narrow for a Russian word, so a cell holds
   two letters drawn side by side — the pair-glyph trick the plane already uses
-  — and each distinct pair becomes one new character code, taken from the
-  empty codes first and then from Japanese characters no surviving string
-  needs — **no**, only from the codes the font leaves blank. Reusing a drawn
-  glyph needs proof that nothing writes its code, and there is none to be
-  had: labels come from tables no scan finds, and the RAM dumps caught the
-  pre-battle menu drawing `置` and `属` after a pass had handed those codes to
-  Russian. The font leaves 26 cells empty, and 26 is the whole budget until
-  every user of a glyph is translated in one pass. `l12_build_ui` does the
+  — and each distinct pair becomes one new character code. The font leaves 26
+  cells empty; the rest have to be taken from Japanese characters nothing
+  needs any more, and **which those are is a different question from where a
+  string ends**. A string ends at a terminator because that is where the
+  engine stops reading. A code is free only if nothing anywhere names it, and
+  a terminator says nothing about that: `アイテム装備` is `00 01 02 03 04 05`,
+  so a scan that stops at the first `0x00` declares everything behind it
+  unused. That is exactly how a pass once handed out the codes for `置` and
+  `属` and the RAM dumps caught the pre-battle menu drawing them in Russian.
+  `l12_uistrings.code_runs` answers the second question instead: from every
+  address a `lui`/`addiu` pair names, read on past a single `0x00`, treat two
+  in a row as padding, and keep what has been read when the run turns into
+  something that is not text. On that rule Langrisser I frees 11 codes and
+  Langrisser II 16, for budgets of 37 and 42 cells. `l12_build_ui` does the
   assignment, redraws the font assets and rewrites the executables.
 
 Two earlier readings of these screens were wrong and are withdrawn: that they
