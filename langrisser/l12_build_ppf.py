@@ -96,6 +96,8 @@ def main() -> None:
                          "but retain script, FONT.DAT, and translated bitmap assets.")
     ap.add_argument("--skip-img", action="store_true",
                     help="Diagnostic build: keep IMG.DAT byte-identical.")
+    ap.add_argument("--patch-version", default="dev",
+                    help="Version rendered in translated title credits.")
     ap.add_argument(
         "--jobs", type=int, default=0,
         help="Parallel L1/L2 SCEN chunk compressors (default: up to 8).",
@@ -117,6 +119,12 @@ def main() -> None:
     orig_bin = Path(args.orig_bin) if args.orig_bin else release.image
     if orig_bin is None:
         raise SystemExit(f"release {release.code} declares no source image")
+    if release.l12_exe_layout is None:
+        raise SystemExit(f"release {release.code} declares no L1/L2 executable layout")
+    release_layout = json.loads(release.l12_exe_layout.read_text(encoding="utf-8"))
+    launcher_layout = release_layout.get("launcher_credits")
+    if launcher_layout is not None and not isinstance(launcher_layout, dict):
+        raise SystemExit("launcher_credits in the release layout must be an object")
 
     roots = {
         code: load_language(
@@ -150,6 +158,7 @@ def main() -> None:
         "--out-font-dat", font_dat)
 
     injections = {}
+    launcher_manifest = None
     for game in games:
         # Checked against the table this build actually drew with, because a
         # width depends on which pairs the plane holds and a stale table would
@@ -201,6 +210,40 @@ def main() -> None:
                 "--assignments", build_assignments,
                 "--report", ui_report)
             ui_data = json.loads(ui_report.read_text(encoding="utf-8"))
+
+        # The disc launcher is shared by both games but samples its menu
+        # texture from L2's IMG.DAT.  Apply it only after every ordinary L2
+        # bitmap/font edit, so there is one final archive to inject.
+        if (launcher_layout and game == str(launcher_layout["source_game"])
+                and not args.skip_img and not args.skip_ui
+                and lang.title_credits.is_file()):
+            from langrisser import iso_mode2
+
+            launcher_media = str(launcher_layout["media_path"])
+            launcher_source = build / f"{Path(launcher_media).name}.source"
+            with open(orig_bin, "rb") as fh:
+                iso_mode2.extract_file(fh, launcher_media, str(launcher_source))
+            launcher_out = build / f"{Path(launcher_media).name}.{lang.suffix}"
+            title_img = build / f"IMG.{game}.{lang.suffix}.credits.DAT"
+            run("-m", "langrisser.l12_title_credits",
+                "--img-dat", out_ui,
+                "--exe", launcher_source,
+                "--layout", release.l12_exe_layout,
+                "--credits-json", lang.title_credits,
+                "--version", args.patch_version,
+                "--out-img-dat", title_img,
+                "--out-exe", launcher_out,
+                "--out-preview", build / f"launcher_credits_{lang.suffix}.png")
+            out_ui = title_img
+            injections[launcher_media] = launcher_out
+            source_launcher = launcher_source.read_bytes()
+            launcher_manifest = {
+                "media_path": launcher_media,
+                "size_before": len(source_launcher),
+                "size_after": launcher_out.stat().st_size,
+                "changed_spans": changed_spans(
+                    source_launcher, launcher_out.read_bytes()),
+            }
         source_img = Path("work", game, "extracted", "IMG.DAT").read_bytes()
         source_exe = src_exe.read_bytes()
         manifest = {
@@ -216,6 +259,8 @@ def main() -> None:
             },
             "ui": ui_data,
         }
+        if launcher_manifest is not None and game == str(launcher_layout["source_game"]):
+            manifest["launcher"] = launcher_manifest
         (build / f"changes.{game}.{lang.suffix}.json").write_text(
             json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         injections[release.media_path("IMG.DAT", game)] = out_ui

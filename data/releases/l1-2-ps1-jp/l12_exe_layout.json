@@ -1,4 +1,102 @@
 {
+  "launcher_credits": {
+    "media_path": "/SLPS_008.97",
+    "source_game": "l2",
+    "asset_index": 28,
+    "expanded_sha256": "63f411abbb685af509d7c6be006c2d217762bff6bcc10bd0548bde83e9c2bd3c",
+    "original_size": [88, 64],
+    "canvas_size": [120, 232],
+    "palette_words": {
+      "12": "0x28E0"
+    },
+    "overlays": [
+      {
+        "source": [0, 0],
+        "size": [120, 48],
+        "preserve": [
+          {"source": [80, 0], "size": [8, 8], "target": [80, 0]},
+          {"source": [0, 32], "size": [56, 32], "target": [9, 0]},
+          {
+            "source": [0, 16],
+            "size": [72, 8],
+            "target": [0, 40],
+            "remap": {"11": 12}
+          }
+        ]
+      },
+      {
+        "source": [0, 48],
+        "size": [120, 42],
+        "text": {
+          "font": "data/fonts/ter-u12b.bdf",
+          "font_size": 12,
+          "bitmap_font": true,
+          "stroke_width": 0,
+          "virtual_size": [240, 42],
+          "slice": [0, 0, 120, 42],
+          "target": [0, 0],
+          "max_width": 240,
+          "line_y": [5, 19],
+          "gradient_bases": [3, 2, 1],
+          "threshold": 1,
+          "gradient_bbox_threshold": 1,
+          "shadow": {"index": 12, "dx": 1, "dy": 0, "threshold": 1}
+        }
+      },
+      {
+        "source": [0, 90],
+        "size": [120, 141],
+        "text": {
+          "font": "data/fonts/ter-u12b.bdf",
+          "font_size": 12,
+          "bitmap_font": true,
+          "stroke_width": 0,
+          "virtual_size": [240, 42],
+          "slice": [120, 0, 240, 42],
+          "target": [0, 0],
+          "max_width": 240,
+          "line_y": [5, 19],
+          "gradient_bases": [3, 2, 1],
+          "threshold": 1,
+          "gradient_bbox_threshold": 1,
+          "shadow": {"index": 12, "dx": 1, "dy": 0, "threshold": 1}
+        },
+        "qr": {
+          "url": "https://github.com/nE0sIghT/langrisser-5-translation",
+          "position": [67, 100],
+          "light": 1
+        }
+      }
+    ],
+    "sprite_packets": [],
+    "exe_patches": [
+      {
+        "offset": "0x1AD54",
+        "before_hex": "00000000808080005800c0008404000050000800",
+        "after_hex": "00000000808080005c00b0008404000048003000"
+      },
+      {
+        "offset": "0x1AD68",
+        "before_hex": "00000000808080005c00d800841400004800080000000000808080006500b0008424000038002000",
+        "after_hex": "0000000080808000080004008434000078002a008080806780000400845e407878008d0000000000"
+      },
+      {
+        "offset": "0x4E1C",
+        "before_hex": "04000224",
+        "after_hex": "0c000232"
+      },
+      {
+        "offset": "0x4E28",
+        "before_hex": "64000224",
+        "after_hex": "67000224"
+      },
+      {
+        "offset": "0x4EDC",
+        "before_hex": "7ca51026",
+        "after_hex": "54a51026"
+      }
+    ]
+  },
   "games": {
     "l1": {
       "class_pointer_table": "0x6ACCC",

@@ -54,6 +54,79 @@ one release (`l1-2-ps1-jp`) listing two games (`l1`, `l2`), each rooted at its
 own directory, exactly as `l4-ps1-jp` and `l5-ps1-jp` root theirs at `/L4` and
 `/L5`.
 
+### Launcher selection screen
+
+The boot executable reads the selection-screen textures from
+`/LANG2/IMG.DAT`, not from either game executable. The menu artwork is 4bpp
+asset `#28`, a kind-1 bitmap measuring 88 x 64 pixels. It is uploaded at VRAM
+word coordinate `(865, 4)`; in the 4bpp texture page beginning at x=832 this
+places its first pixel at UV `(132, 4)`.
+
+The visible menu consists of three GPU primitives whose static packet bodies
+are in `/SLPS_008.97`:
+
+| EXE file offset | Primitive | Screen | UV | Size | Purpose |
+| ---: | --- | --- | --- | --- | --- |
+| `0x1AD68` | `SPRT` | `(92, 216)` | `(132, 20)` | `72 x 8` | NCS mark |
+| `0x1AD7C` | semi-transparent `SPRT` | `(101, 176)` | `(132, 36)` | `56 x 32` | game selector |
+| `0x1AD90` | `SPRT_8` | `(109, 182)` | `(212, 4)` | `8 x 8` | cursor |
+
+`0x80014654` submits them each frame. Its helper at `0x8001460C` supplies the
+packet length, primitive code and CLUT, then calls the ordering-table routine;
+the NCS and selector packets are passed at `0x80014664` and `0x800146E0`.
+The CLUT used in the launcher is `0x7840`, loaded at VRAM `(0, 481)`.
+
+The translated-credit overlay expands asset `#28` to 120 x 232 in texture
+space observed empty on this screen. The original NCS packet is expanded from
+four to eight GPU words, which lets its one DMA packet carry two independent
+`SPRT` commands. Together they cover screen x=`8..247` at y=`4`: the two credit lines
+are laid out once on a 240 x 42 surface and only then split at x=120. Neither
+line nor glyph is scaled to fit a half.
+
+The original unused packet at file offset `0x1AD54` becomes a 72 x 48
+selector composite at screen `(92, 176)`. The selector remains at local
+`(9, 0)` and the NCS mark at `(0, 40)`, preserving their original screen
+coordinates. Keeping this primitive 72 px wide is also essential: the cursor's
+source tile begins at local x=80 and must not be reproduced as part of the
+composite. The right credit sprite also carries the 41 x 41 QR at screen
+`(195, 104)`, leaving twenty pixels to the right edge and keeping clear of the
+sword.
+
+The Terminus Bold ink occupies screen y=`11..34`; positioning by the complete
+VRAM frame is wrong here because the launcher output clips the top rows.
+The original cursor source tile at asset-local `(80, 0)`, size 8 x 8, is copied
+unchanged into the rebuilt top strip; the cursor packet itself also remains
+byte-identical.
+
+The common helper at `0x8001460C` originally hard-coded a four-word packet and
+opaque `SPRT` command. It now derives the DMA word count from the stable packet
+address: `0x8002A554 & 0xC = 4` for the selector composite and
+`0x8002A568 & 0xC = 8` for the two-command credit packet. The count cannot live
+in the packet's RGB bytes because the existing `0x800126D8` path calls
+`setRGB0` every frame and overwrites them with `128`. The helper emits
+raw-texture semi-transparent `SPRT` (`0x67`). The cursor uses a separate
+`SPRT_8` path and stays byte-identical. The selector call at `0x800146E0` is
+redirected to the former unused packet.
+
+Palette index zero remains transparent. Selector pixels retain index `11`,
+whose RGB555 word has the STP bit; the NCS pixels that used index `11` are
+remapped to the otherwise unused index `12`, assigned an opaque matching
+colour, so extending the semi-transparent primitive does not blend the mark.
+Credits use the bundled Terminus Bold native `6x12` bitmap strike
+(`data/fonts/ter-u12b.bdf`), rendered directly at 12 px. There is no
+supersampling, antialiasing or geometric resampling. The
+resulting binary mask is quantised like
+the measured `corp.` bitmap: its ink height is divided into equal top, middle
+and bottom bands using exactly palette indices `3`, `2`, `1` (dark green,
+bright green, white). Its one-pixel right shadow uses index `12`, whose RGB555
+value `0x28E0` is index `11` with the STP bit removed. This reproduces the
+opaque appearance that index `11` has in the original non-semitransparent
+`corp.` sprite even though the new text packet itself is semi-transparent. The
+release layout records the source asset
+hash, original packet bodies and original instructions, so the build refuses a
+different executable or texture instead of applying these coordinates
+heuristically.
+
 ## FONT.DAT — the glyph plane
 
 `LANG1/FONT.DAT` and `LANG2/FONT.DAT` are byte-identical, so both games draw

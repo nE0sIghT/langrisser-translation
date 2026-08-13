@@ -241,6 +241,7 @@ def load_title_credit_lines(
     config_path: str | Path | None,
     version: str,
     commit_hash: str,
+    max_lines: int = len(TITLE_CREDIT_SPECS),
 ) -> list[str]:
     if config_path is None:
         return default_title_credit_lines(version, commit_hash)
@@ -249,9 +250,9 @@ def load_title_credit_lines(
     if not isinstance(data, dict) or not isinstance(data.get("lines"), list):
         raise ValueError(f"{path}: expected an object with a lines array")
     lines = data["lines"]
-    if not 1 <= len(lines) <= len(TITLE_CREDIT_SPECS):
+    if not 1 <= len(lines) <= max_lines:
         raise ValueError(
-            f"{path}: expected 1-{len(TITLE_CREDIT_SPECS)} title-credit lines"
+            f"{path}: expected 1-{max_lines} title-credit lines"
         )
     result = []
     for line in lines:

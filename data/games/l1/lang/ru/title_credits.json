@@ -1,0 +1,7 @@
+{
+  "_comment": "Shared L1/L2 launcher credits. Available placeholders: {version}, {commit}.",
+  "lines": [
+    "Перевод v{version} ({commit})",
+    "Юрий «nE0sIghT» Конотопов"
+  ]
+}

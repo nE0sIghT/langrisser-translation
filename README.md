@@ -79,7 +79,8 @@ This toolkit is GPL-3.0-or-later. See `LICENSE`. Game assets are not included.
 
 Bundled third-party fonts:
 
-- `data/fonts/terminus-normal.otb` and `data/fonts/ter-u14n.bdf`: Terminus
+- `data/fonts/terminus-normal.otb`, `data/fonts/ter-u12b.bdf` and
+  `data/fonts/ter-u14n.bdf`: Terminus
   Font, SIL Open Font License 1.1. See `data/fonts/Terminus-OFL.txt`.
 - `data/fonts/spleen-6x12.bdf`: Spleen 6x12, BSD 2-Clause. See
   `data/fonts/Spleen-LICENSE`.

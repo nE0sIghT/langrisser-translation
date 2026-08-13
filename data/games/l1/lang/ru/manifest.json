@@ -38,6 +38,9 @@
   "system_complete": false,
   "system_layout": "system_layout.json",
   "system_strings": "system_strings.json",
+  "assets": {
+    "title_credits": "title_credits.json"
+  },
   "window_width": 15,
   "windows": {
     "5": [
