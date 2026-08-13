@@ -23,6 +23,7 @@ import json
 import struct
 import unicodedata
 from dataclasses import dataclass
+from itertools import combinations
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -63,6 +64,14 @@ def _integer(value: object) -> int:
 
 
 @dataclass(frozen=True)
+class StaticSmallLabel:
+    source: str
+    slots: tuple[int, ...]
+    offsets: tuple[int, ...]
+    custom_ink: int
+
+
+@dataclass(frozen=True)
 class ClassLayout:
     pointer_table: int
     pointer_count: int
@@ -77,8 +86,7 @@ class ClassLayout:
     decoder_calls: tuple[tuple[int, tuple[int, ...]], ...]
     small_intercepted: frozenset[int]
     preserved_pointer_tables: tuple[int, ...]
-    static_small_labels: tuple[
-        tuple[str, tuple[int, ...], tuple[int, ...]], ...]
+    static_small_labels: tuple[StaticSmallLabel, ...]
     static_small_map_regions: tuple[tuple[int, int], ...]
 
 
@@ -123,12 +131,12 @@ def load_layout(release: ReleasePack, game: str) -> ClassLayout:
             _integer(value) for value in raw["small_font_intercepted_sources"]),
         preserved_pointer_tables=tuple(
             _integer(value) for value in raw["small_font_preserved_pointer_tables"]),
-        static_small_labels=tuple(
-            (str(item["source"]),
-             tuple(_integer(value) for value in item["slots"]),
-             tuple(_integer(value) for value in item["offsets"]))
-            for item in raw.get("small_font_static_labels", [])
-        ),
+        static_small_labels=tuple(StaticSmallLabel(
+            source=str(item["source"]),
+            slots=tuple(_integer(value) for value in item["slots"]),
+            offsets=tuple(_integer(value) for value in item["offsets"]),
+            custom_ink=int(item.get("custom_ink", 1)),
+        ) for item in raw.get("small_font_static_labels", [])),
         static_small_map_regions=tuple(
             (_integer(start), _integer(end))
             for start, end in raw.get("small_font_static_map_regions", [])
@@ -317,7 +325,8 @@ def _pack_encoded(out: bytearray, encoded: dict[str, bytes],
     return locations
 
 
-def _single_glyph(ch: str, font: ImageFont.FreeTypeFont) -> Image.Image:
+def _single_glyph(ch: str, font: ImageFont.FreeTypeFont,
+                  ink: int = 1) -> Image.Image:
     glyph = Image.new("P", (8, 8), 0)
     if ch == " ":
         return glyph
@@ -328,19 +337,20 @@ def _single_glyph(ch: str, font: ImageFont.FreeTypeFont) -> Image.Image:
     draw.text(((8 - width) // 2 - bbox[0], 8 - height - bbox[1]),
               ch, font=font, fill=0)
     mask = mask.point(lambda value: 255 if value < 140 else 0)
-    glyph.paste(1, mask=mask)
+    glyph.paste(ink, mask=mask)
     return glyph
 
 
-def _small_glyph(token: str, font: ImageFont.FreeTypeFont) -> Image.Image:
+def _small_glyph(token: str, font: ImageFont.FreeTypeFont,
+                 ink: int = 1) -> Image.Image:
     """Render one or two target letters into a native 8x8 small-font cell."""
     if len(token) == 1:
-        return _single_glyph(token, font)
+        return _single_glyph(token, font, ink)
     if len(token) != 2:
         raise ValueError(f"unsupported small-font token {token!r}")
     glyph = Image.new("P", (8, 8), 0)
     for index, ch in enumerate(token):
-        source = _single_glyph(ch, font)
+        source = _single_glyph(ch, font, ink)
         bbox = source.getbbox()
         if bbox is None:
             continue
@@ -414,6 +424,41 @@ def _plan_cells(constraints: dict[str, int]) -> dict[str, tuple[str, ...]]:
         else:
             pairs = without
             selected = replacement
+    # One pair can be locally indispensable while two pairs can still be
+    # replaced by one shared pair. Close that gap deterministically.
+    pair_options = {
+        text: tuple(frozenset(cell for cell in choice if len(cell) == 2)
+                    for choice in choices)
+        for text, choices in options.items()
+    }
+    all_pairs = sorted({pair for choices in pair_options.values()
+                        for choice in choices for pair in choice})
+
+    def feasible(candidate: set[str]) -> bool:
+        return all(any(choice <= candidate for choice in choices)
+                   for choices in pair_options.values())
+
+    # Bound the local search so planning remains fast while reclaiming cells
+    # that the one-at-a-time pruning above cannot see.
+    for _ in range(4):
+        improved: set[str] | None = None
+        for removed in combinations(sorted(pairs), 2):
+            base = pairs - set(removed)
+            for added in all_pairs:
+                candidate = base | {added}
+                if len(candidate) < len(pairs) and feasible(candidate):
+                    improved = candidate
+                    break
+            if improved is not None:
+                break
+        if improved is None:
+            break
+        pairs = improved
+    selected = {
+        text: min(choice for choice in choices
+                  if all(len(cell) == 1 or cell in pairs for cell in choice))
+        for text, choices in options.items()
+    }
     return selected
 
 
@@ -460,7 +505,7 @@ def _image_mask(image: Image.Image) -> int:
 
 
 def _patch_small_font(archive: bytes, layout: ClassLayout,
-                      glyph_codes: dict[str, int], lang: LanguagePack
+                      glyph_codes: dict[tuple[str, int], int], lang: LanguagePack
                       ) -> tuple[bytes, int, int]:
     if lang.small_font is None:
         raise SystemExit(f"{lang.root / 'manifest.json'}: small_font is required")
@@ -483,14 +528,26 @@ def _patch_small_font(archive: bytes, layout: ClassLayout,
                            (slot & 15) * 8 + 8, (slot >> 4) * 8 + 8))
         if _image_mask(tile) != VISUAL_ALIAS_MASKS[ch]:
             raise SystemExit(f"small-font visual alias {ch!r} changed at {slot:#x}")
-    for token, code in glyph_codes.items():
+    for (token, ink), code in glyph_codes.items():
         x, y = (code & 0x0F) * 8, (code >> 4) * 8
         original = image.crop((x, y, x + 8, y + 8))
         if any(original.getdata()):
             raise SystemExit(f"small-font glyph {code:#04x} is not blank")
-        image.paste(_small_glyph(token, font), (x, y))
-    payload = imgdat.lz_compress(imgdat.lz_replace_pixels(
-        expanded, imgdat.lz_bitmap_pixels(image, width, height)))
+        glyph = _small_glyph(token, font, ink)
+        used = set(glyph.getdata()) - {0}
+        if used != {ink}:
+            raise SystemExit(
+                f"small-font glyph {token!r} has palette indices {used}, "
+                f"expected only {ink}")
+        image.paste(glyph, (x, y))
+        if list(image.crop((x, y, x + 8, y + 8)).getdata()) \
+                != list(glyph.getdata()):
+            raise SystemExit(f"small-font glyph {token!r} failed write-back")
+    rebuilt = imgdat.lz_replace_pixels(
+        expanded, imgdat.lz_bitmap_pixels(image, width, height))
+    payload = imgdat.lz_compress(rebuilt)
+    if imgdat.lz_decompress(payload) != rebuilt:
+        raise SystemExit("small-font asset failed compression round-trip")
     return payload, len(packed), len(payload)
 
 
@@ -659,7 +716,7 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
     if missing_slots:
         raise SystemExit("class plane has no slots for: " + repr(missing_slots))
     static_labels = static_labels or {}
-    known_static = {source for source, _, _ in layout.static_small_labels}
+    known_static = {label.source for label in layout.static_small_labels}
     unknown_static = set(static_labels) - known_static
     if unknown_static:
         raise SystemExit("unknown static small-font label(s): "
@@ -670,7 +727,8 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
             raise SystemExit("missing !small: translation(s): "
                              + ", ".join(sorted(missing_static)))
     static_cells: dict[str, tuple[str, ...]] = {}
-    for source, source_slots, _ in layout.static_small_labels:
+    for label in layout.static_small_labels:
+        source, source_slots = label.source, label.slots
         if source not in static_labels:
             continue
         cells = tuple(static_labels[source].split("|"))
@@ -682,27 +740,45 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
             raise SystemExit(
                 f"static small-font label {source!r} has an oversized cell")
         static_cells[source] = cells
-    small_units = units + sorted({cell for cells in static_cells.values()
-                                  for cell in cells if cell not in units})
+    default_static_units = {
+        cell for label in layout.static_small_labels
+        if label.custom_ink == 1
+        for cell in static_cells.get(label.source, ())
+    }
+    small_units = units + sorted(default_static_units - set(units))
     custom = [unit for unit in small_units
               if unit != " " and unit not in VISUAL_ALIAS_SLOTS]
     available = sorted(EXPECTED_BLANK_SLOTS - {0})
-    if len(custom) > len(available):
+    styled_units = sorted({(cell, label.custom_ink)
+                           for label in layout.static_small_labels
+                           for cell in static_cells.get(label.source, ())
+                           if label.custom_ink != 1 and cell.strip()
+                           and cell not in VISUAL_ALIAS_SLOTS})
+    if len(custom) + len(styled_units) > len(available):
         raise SystemExit(
-            f"small-font labels need {len(custom)} private cells; "
+            f"small-font labels need {len(custom) + len(styled_units)} "
+            "private cells; "
             f"only {len(available)} are blank")
     small_slots = {" ": 0, **VISUAL_ALIAS_SLOTS,
-                   **dict(zip(custom, available))}
+                   **dict(zip(custom, available[:len(custom)]))}
+    styled_slots = dict(zip(
+        styled_units, available[len(custom):len(custom) + len(styled_units)]))
 
     static_report: list[dict[str, object]] = []
-    for source, source_slots, offsets in layout.static_small_labels:
+    for label in layout.static_small_labels:
+        source, source_slots, offsets = label.source, label.slots, label.offsets
         if source not in static_cells:
             continue
-        target_slots = tuple(
-            0 if not cell.strip() else small_slots[cell]
+        target_slots: tuple[int, ...] = tuple(
+            0 if not cell.strip() else (
+                styled_slots[(cell, label.custom_ink)]
+                if (cell, label.custom_ink) in styled_slots
+                else small_slots[cell])
             for cell in static_cells[source])
         source_raw = struct.pack(f"<{len(source_slots)}H", *source_slots)
-        target_raw = struct.pack(f"<{len(target_slots)}H", *target_slots)
+        target_words = tuple((native & 0xFF00) | target
+                             for native, target in zip(source_slots, target_slots))
+        target_raw = struct.pack(f"<{len(target_words)}H", *target_words)
         discovered: list[int] = []
         for start, end in layout.static_small_map_regions:
             cursor = start
@@ -731,6 +807,7 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
             "offsets": list(offsets),
             "source_slots": list(source_slots),
             "target_slots": list(target_slots),
+            "custom_ink": label.custom_ink,
         })
 
     class_encoded = {
@@ -832,9 +909,10 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
                     raise SystemExit(
                         f"class {index} ({target!r}) draws {drawn}, not {wanted}")
 
-    glyph_codes = {unit: slot for unit, slot in small_slots.items()
+    glyph_codes = {(unit, 1): slot for unit, slot in small_slots.items()
                    if unit in small_units and unit != " "
                    and unit not in VISUAL_ALIAS_SLOTS}
+    glyph_codes.update(styled_slots)
     small_payload, packed_before, packed_after = _patch_small_font(
         archive, layout, glyph_codes, lang)
     report = {

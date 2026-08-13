@@ -803,9 +803,10 @@ The unit-card captions are a separate fixed representation. They are not byte
 strings and do not pass through any of the three small-font decoders. The
 executables hold arrays of little-endian `u16` values, one direct asset-`#0`
 glyph slot per cell; a screen function copies each array to its stack frame
-and submits the resulting tilemap. The complete text inventory in these maps
-is `しきはんい`, `しゅうせい`, `MP`, `MV` and `LV`. Their release-specific
-locations are:
+and submits the resulting tilemap. The complete translated inventory in these
+maps is `しきはんい`, `しゅうせい`, `MP`, `MV`, `LV` and the individual `A`, `T`,
+`D`, `F` cells used to compose `AT`, `DF`, `A+`, `D+`, `A` and `D`. Their
+release-specific locations are:
 
 | Label | Native slots | L1 file offsets | L2 file offsets |
 | --- | --- | --- | --- |
@@ -814,6 +815,10 @@ locations are:
 | `MP` | `05 06` | `0xAC0`, `0xB44`, `0xC70`, `0xD1C`, `0xD96` | `0xAD0`, `0xB54`, `0xC80`, `0xD28`, `0xDA2` |
 | `MV` | `05 07` | `0xAD2`, `0xBA4`, `0xC8C`, `0xD24` | `0xAE2`, `0xBB4`, `0xC9C`, `0xD30` |
 | `LV` | `0A 07` | `0xB08`, `0xB20`, `0xD7E` | `0xB18`, `0xB30`, `0xD8A` |
+| `A` | `0301` | 11 copies in the recorded regions | 11 copies in the recorded regions |
+| `T` | `0302` | 6 copies in the recorded regions | 6 copies in the recorded regions |
+| `D` | `0303` | 11 copies in the recorded regions | 11 copies in the recorded regions |
+| `F` | `0304` | 6 copies in the recorded regions | 6 copies in the recorded regions |
 
 These offsets, native slot sequences and the bounds of every copied static-map
 region are release data in `l12_exe_layout.json`; target cells are `!small:`
@@ -822,10 +827,23 @@ and requires the discovered copies to equal the recorded offsets, then
 validates every native sequence before it writes anything, allocates all
 target cells through the same asset-`#0` codebook as class and character
 names, and reads every replacement back. Thus an added or omitted copy is a
-build failure rather than untranslated UI. If a pack supplies one static
+build failure rather than untranslated UI. The inventory currently contains
+50 map-cell occurrences per executable. If a pack supplies one static
 small-font label it must supply the complete set, so a partially translated
-map cannot build. The Russian mapping is `Зона`, `Попр.`, `ОМ`, `ОД` and `УР`
-respectively.
+map cannot build.
+
+Colour is part of the 8x8 glyph pixels, not a property applied to the whole
+label. Native status glyphs use palette index 2 or 14, while ordinary generated
+Cyrillic uses index 1. The release records a `custom_ink` for labels that need
+a colour-specific private glyph; native visual aliases keep their verified
+original pixels. The Russian mapping is `Зона`, `Попр.`, `ОМ`, `ОД`, `УР`,
+`А`, `Т`, `З` and `Щ`. Thus the composed status labels become `АТ`, `ЗЩ`,
+`А+` and `З+`; the isolated `A`/`D` cells become `А`/`З`.
+
+The joint class/name cell planner also performs bounded two-for-one pair-set
+reductions. This keeps the translated text unchanged while freeing the four
+private cells needed for green `Д`/`У` and yellow `З`/`Щ`; no occupied native
+glyph is overwritten.
 
 Two earlier readings of these screens were wrong and are withdrawn: that they
 draw `FONT.DAT` at 4/3 scale (the tile font is genuinely 16 x 16, and matching
