@@ -25,6 +25,7 @@ from pathlib import Path
 
 from langrisser.game import add_game_args, game_from_args
 from langrisser.l12_phrases import rebuild as rebuild_phrases
+from langrisser.l12_fixed_cells import load_fixed_cells
 from langrisser.container import pad_chunk, rebuild_container_fixed_size
 from langrisser.l12_scen import (NAME_PART, PHRASE_PART, Chunk, Reader, Writer,
                                  load_assignments,
@@ -45,13 +46,15 @@ def _init_worker(plane: dict[int, str], fullwidth_units: set[str]) -> None:
     _worker_writer = Writer(plane, fullwidth_units=fullwidth_units)
 
 
-def _rewrite_chunk(job: tuple[Chunk, dict[tuple[int, int], str], bytes]
+def _rewrite_chunk(job: tuple[Chunk, dict[tuple[int, int], str],
+                              dict[tuple[int, int], tuple[str, ...]], bytes]
                    ) -> tuple[int, bytes]:
     """Compress and pack one independent chunk."""
-    chunk, edited, original = job
+    chunk, edited, fixed_cells, original = job
     if _worker_writer is None:
         raise RuntimeError("SCEN rewrite worker was not initialized")
-    table, rewritten = rebuild_phrases(chunk, edited, _worker_writer)
+    table, rewritten = rebuild_phrases(
+        chunk, edited, _worker_writer, fixed_cells)
     parts: list[list[bytes]] = [list(part) for part in chunk.parts]
     parts[chunk.phrase_part] = table
     for (part, string), raw in rewritten.items():
@@ -133,6 +136,16 @@ def main() -> None:
     # addressed by which table it belongs to rather than by a part number.
     shared_file = root / "shared.txt"
     shared = read_pack(shared_file) if shared_file.exists() else {}
+    fixed_shared: dict[tuple[int, int], tuple[str, tuple[str, ...]]] = {}
+    for layout in load_fixed_cells(lang.fixed_cells):
+        for record in layout.records:
+            key = (layout.part, record)
+            fixed_shared[key] = (layout.text, layout.cells)
+    for key, (text, _cells) in fixed_shared.items():
+        if shared.get(key) != text:
+            raise SystemExit(
+                f"{lang.fixed_cells}: fixed record {key} expects {text!r}, "
+                f"pack has {shared.get(key)!r}")
     reference: dict[tuple[int, int], bytes] = {}
     if shared:
         first = next(iter(read_chunks(blob)))
@@ -142,10 +155,12 @@ def main() -> None:
                 reference[(pi, si)] = first.parts[at][si]
 
     translated = applied = skipped = 0
-    jobs: list[tuple[Chunk, dict[tuple[int, int], str], bytes]] = []
+    jobs: list[tuple[Chunk, dict[tuple[int, int], str],
+                     dict[tuple[int, int], tuple[str, ...]], bytes]] = []
     for chunk in read_chunks(bytes(blob)):
         pack_file = root / f"chunk_{chunk.index:03d}.txt"
         records = dict(read_pack(pack_file)) if pack_file.exists() else {}
+        fixed_for_chunk: dict[tuple[int, int], tuple[str, ...]] = {}
         translated += len(records)
         for key, text in shared.items():
             pi, si = key
@@ -156,6 +171,8 @@ def main() -> None:
                 skipped += 1
                 continue
             records.setdefault((at, si), text)
+            if key in fixed_shared:
+                fixed_for_chunk[(at, si)] = fixed_shared[key][1]
         if not records:
             continue
         reader = Reader(font, chunk)
@@ -172,7 +189,10 @@ def main() -> None:
             edited[(pi, si)] = text
         if not edited:
             continue
-        jobs.append((chunk, edited, bytes(blob[chunk.start:chunk.end])))
+        fixed_for_chunk = {key: cells for key, cells in fixed_for_chunk.items()
+                           if key in edited}
+        jobs.append((chunk, edited, fixed_for_chunk,
+                     bytes(blob[chunk.start:chunk.end])))
         applied += len(edited)
 
     workers = args.jobs or min(8, os.cpu_count() or 1)

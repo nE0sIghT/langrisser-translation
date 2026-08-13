@@ -149,7 +149,8 @@ def expand_references(raw: bytes, table: list[bytes], generated: set[int]) -> by
     return bytes(out)
 
 
-def rebuild(chunk, records: dict[tuple[int, int], str], writer: Writer):
+def rebuild(chunk, records: dict[tuple[int, int], str], writer: Writer,
+            fixed_cells: dict[tuple[int, int], tuple[str, ...]] | None = None):
     """Return the chunk's new phrase table and the records rewritten to use it.
 
     Greedy, and recounted after every pick: taking a phrase changes what the
@@ -158,7 +159,12 @@ def rebuild(chunk, records: dict[tuple[int, int], str], writer: Writer):
     """
     pinned = pinned_indices(chunk, records)
     original_table = list(chunk.part(chunk.phrase_part))
-    encoded = {key: writer.encoded_units(text) for key, text in records.items()}
+    fixed_cells = fixed_cells or {}
+    encoded = {
+        key: (writer.encoded_cells(fixed_cells[key])
+              if key in fixed_cells else writer.encoded_units(text))
+        for key, text in records.items()
+    }
     original_records = {key: b"".join(raw for raw, _compressible in units)
                         for key, units in encoded.items()}
     # An explicitly authored <phrase:N> is a real dependency too. It belongs

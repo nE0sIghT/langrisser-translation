@@ -267,7 +267,7 @@ def render_tile(
     fonts: list[ImageFont.FreeTypeFont],
     caps_fonts: list[ImageFont.FreeTypeFont],
 ) -> bytes:
-    """Render 1 or 2 characters into one 12x12 tile on a common baseline.
+    """Render 1-3 characters into one 12x12 tile on a common baseline.
 
     Pairs are drawn at a 6px pitch (PixelMplus halfwidth glyphs are 5px
     wide), which is what makes translated text as dense as the JP original and
@@ -275,12 +275,43 @@ def render_tile(
     Single lowercase/punctuation is left-aligned so word tails join up;
     single capitals render fullwidth (see render_wide_capital).
     """
+    if not 1 <= len(text) <= 3:
+        raise ValueError(f"cannot render {len(text)} characters in one tile")
     if len(text) == 1 and text.isalpha() and text.isupper():
         wide = render_wide_capital(text, fonts, caps_fonts)
         wpx = wide.load()
         out = bytearray(GLYPH_BYTES)
         for i in range(GLYPH_W * GLYPH_H):
             if wpx[i % GLYPH_W, i // GLYPH_W] == 0:
+                out[i // 8] |= 1 << (7 - (i % 8))
+        return bytes(out)
+    if len(text) == 3:
+        img = Image.new("L", (GLYPH_W, GLYPH_H), 255)
+        for k, ch in enumerate(text):
+            font = next((f for f in fonts if font_has(f, ch)), fonts[0])
+            source = Image.new("L", (GLYPH_W, GLYPH_H), 255)
+            draw = ImageDraw.Draw(source)
+            ascent, _descent = font.getmetrics()
+            bbox = draw.textbbox((0, 0), ch, font=font)
+            draw.text((-bbox[0], BASELINE_ROW - ascent), ch,
+                      font=font, fill=0)
+            ink = source.point(lambda value: 255 if value < 140 else 0)
+            box = ink.getbbox()
+            if box is None:
+                continue
+            strip = ink.crop(box)
+            if strip.width > 3:
+                strip = strip.resize((3, strip.height), Image.Resampling.NEAREST)
+            # Keep both outer guards. Only one internal guard fits beside
+            # three 3px glyphs; the fixed label is already a last-resort 2-cell
+            # rendering for a field that cannot be widened.
+            x = (1, 5, 8)[k]
+            img.paste(0, (x, box[1]), strip)
+        img = img.point(lambda value: 0 if value < 140 else 255)
+        px = img.load()
+        out = bytearray(GLYPH_BYTES)
+        for i in range(GLYPH_W * GLYPH_H):
+            if px[i % GLYPH_W, i // GLYPH_W] == 0:
                 out[i // 8] |= 1 << (7 - (i % 8))
         return bytes(out)
     img = Image.new("L", (GLYPH_W, GLYPH_H), 255)

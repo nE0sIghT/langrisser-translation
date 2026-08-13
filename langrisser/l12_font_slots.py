@@ -35,6 +35,7 @@ import re
 from pathlib import Path
 
 from langrisser.font_units import needed_units, ranked_pairs, tile_text
+from langrisser.l12_fixed_cells import load_fixed_cells
 from langrisser.build_font import pick_fonts, render_tile
 from langrisser.game import add_game_args, game_from_args, load_game
 from langrisser.l12_scen import (BANK_BASE, BANK_FIRST, BANK_WIDTH, CONTROLS,
@@ -287,22 +288,30 @@ def main() -> None:
     # table counts once per chunk, because that is how many times it is stored.
     # Both games share the plane, so the reservation is the union of what
     # each one's class names need — L2 asks for pairs L1 never does.
-    singles, class_pairs = set(), set()
+    singles, class_pairs, fixed_cells = set(), set(), set()
     for code in games:
         pack = load_language(args.lang, load_game(code, args.game_root).lang_root,
                              code)
         one, two = class_units_for(pack, release, code)
         singles |= one
         class_pairs |= two
+        fixed_cells.update(cell for layout in load_fixed_cells(pack.fixed_cells)
+                           for cell in layout.cells)
     # A class-name pair has to be drawn whether or not the script wants it:
     # without a slot the name has no way to fit its ten-cell field.
-    forced = [p for p in sorted(class_pairs) if p not in need]
+    forced_units = class_pairs | fixed_cells
+    invalid_fixed = sorted(unit for unit in fixed_cells if not packable(unit))
+    if invalid_fixed:
+        raise SystemExit("fixed cells do not fit a font tile: "
+                         + ", ".join(repr(unit) for unit in invalid_fixed))
+    forced = [unit for unit in sorted(forced_units) if unit not in need]
     room = len(free) - len(need) - len(forced)
     if room < 0:
         raise SystemExit(
-            f"{len(forced)} class pairs need slots and only "
+            f"{len(forced)} class/fixed units need slots and only "
             f"{len(free) - len(need)} are left after the singles")
-    units = need + forced + [p for p in want_pairs if p not in class_pairs][:room]
+    units = need + forced + [p for p in want_pairs
+                             if p not in forced_units][:room]
     drawn = draw_counts(units, weighted, set(lang.fullwidth_units))
     order = sorted(units, key=lambda u: (-drawn[u], u))
     slots = sorted(free[:len(units)])
@@ -328,14 +337,16 @@ def main() -> None:
         slots = [assignment[u] for u in order]
     for unit, slot in zip(order, slots):
         kept[slot] = (unit, font.get(slot) or "")
-    added_pairs = len(units) - len(need)
+    added_compact = len(units) - len(need)
+    triples = sum(len(unit) == 3 for unit in units)
     cost = sum(drawn[u] * (1 if s <= GLYPH_MAX_SLOT else 2)
                for u, s in zip(order, slots))
 
     rows = [{"index_dec": slot, "char": ch, "replaced_char": was}
             for slot, (ch, was) in sorted(kept.items())]
     print(f"{game.code}+{','.join(games)}/{lang.code}: {len(rows)} slots assigned "
-          f"({len(need)} singles, {added_pairs} pairs of {len(want_pairs)} wanted), "
+          f"({len(need)} singles, {added_compact - triples} pairs, "
+          f"{triples} triples; {len(want_pairs)} optional pairs wanted), "
           f"{len(free) - len(units)} still free "
           f"(ceiling {MAX_SLOT}, {len(still)} slots still Japanese, "
           f"{sum(1 for s in kept if still[s])} of them taken); "

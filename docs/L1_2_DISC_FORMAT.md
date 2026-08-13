@@ -851,12 +851,30 @@ The Russian mapping is `Зона`, `Бонус`, `ОМ`, `ОД`, `УР`,
 The 12x12 card has a measured ten-cell class field. A `class_names.tsv` row
 may add a third, stricter cell limit when another established renderer clips
 that layout. The observed 8x8 rendering of `Мастер меча` is constrained to
-eight cells and becomes `М|а|ст|ер| |м|е|ча`, without shortening the displayed
+eight cells and becomes `Ма|ст|ер| |м|е|ч|а`, without shortening the displayed
 name or changing the ten-cell default for other classes.
 
 The joint class/name cell planner also performs bounded two-for-one pair-set
 reductions. This keeps the translated text unchanged while limiting how many
 verified kana cells must be reclaimed after the blank pool is exhausted.
+
+An explicit limit also requests a uniform per-word layout before the general
+pair minimizer runs. A word is therefore entirely single-cell or entirely
+paired when that can satisfy the limit; mixed forms such as `М|а|ст|ер` are
+rejected for the constrained label.
+
+Some shared UI records have a still tighter field than the normal script
+window. Their target text remains ordinary text in `SCEN/shared.txt`; a
+language pack may provide `fixed_cells.json` to state only the cell layout.
+For the five `歩兵` records, Russian `Пехота` is encoded as two explicit
+12x12 units, `Пех|ота`. Triple units use a compact three-glyph renderer and
+are reserved by the common font-slot planner. Other occurrences of `Пехота`
+continue to use normal singles and pairs, so dialogue typography is unchanged.
+
+All-caps objectives are compact but uniform. The Russian packs reserve the
+boundary pairs needed to tile `×УСЛОВИЯ ПОРАЖЕНИЯ` as
+`×У|СЛ|ОВ|ИЯ| П|ОР|АЖ|ЕН|ИЯ`; this avoids a lone full-width `П` among paired
+letters without making every capital full-width.
 
 Two earlier readings of these screens were wrong and are withdrawn: that they
 draw `FONT.DAT` at 4/3 scale (the tile font is genuinely 16 x 16, and matching

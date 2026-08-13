@@ -208,6 +208,11 @@ class LanguagePack:
                                     or "class_names.tsv"))  # type: ignore[return-value]
 
     @property
+    def fixed_cells(self) -> Path:
+        return _path(self.root, str(self._data.get("fixed_cells")
+                                    or "fixed_cells.json"))  # type: ignore[return-value]
+
+    @property
     def exe_names(self) -> Path:
         return _path(self.root, str(self._data.get("exe_names")
                                     or "exe_names.tsv"))  # type: ignore[return-value]

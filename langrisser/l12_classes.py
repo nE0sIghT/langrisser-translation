@@ -44,6 +44,7 @@ EXPECTED_A3_DELAY = 0x26460001     # addiu a2, s2, 1
 
 EXPECTED_BLANK_SLOTS = frozenset(
     (0x00, 0x0B, 0x0C, 0x1E, 0x40, *range(0xAE, 0x100)))
+SMALL_GLYPH_X_SHIFT = {"Б": -1}
 
 
 def _integer(value: object) -> int:
@@ -363,7 +364,8 @@ def _single_glyph(ch: str, font: ImageFont.FreeTypeFont,
     draw = ImageDraw.Draw(mask)
     bbox = draw.textbbox((0, 0), ch, font=font)
     width, height = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    draw.text(((8 - width) // 2 - bbox[0], 8 - height - bbox[1]),
+    x = (8 - width) // 2 - bbox[0] + SMALL_GLYPH_X_SHIFT.get(ch, 0)
+    draw.text((x, 8 - height - bbox[1]),
               ch, font=font, fill=0)
     mask = mask.point(lambda value: 255 if value < 140 else 0)
     glyph.paste(ink, mask=mask)
@@ -391,7 +393,8 @@ def _small_glyph(token: str, font: ImageFont.FreeTypeFont,
     return glyph
 
 
-def _cell_options(text: str, limit: int) -> list[tuple[str, ...]]:
+def _cell_options(text: str, limit: int,
+                  prefer_uniform: bool = False) -> list[tuple[str, ...]]:
     """Every split with exactly enough non-overlapping pairs to fit."""
     pairs = max(0, len(text) - limit)
     if pairs > len(text) // 2:
@@ -418,12 +421,36 @@ def _cell_options(text: str, limit: int) -> list[tuple[str, ...]]:
             cells.append(text[index:index + width])
             index += width
         result.append(tuple(cells))
+    if not prefer_uniform:
+        return result
+    # Prefer layouts whose words do not mix full-width singles and half-width
+    # pairs. The visual rhythm matters more than filling every available cell:
+    # `Ма|ст|ер` is stable, while `М|а|ст|ер` visibly changes pitch mid-word.
+    segments: list[str] = []
+    start = 0
+    for index in range(1, len(text) + 1):
+        if index == len(text) or text[index].isalpha() != text[start].isalpha():
+            segments.append(text[start:index])
+            start = index
+    uniform: list[tuple[str, ...]] = [()]
+    for segment in segments:
+        choices = [tuple(segment)]
+        if segment.isalpha() and len(segment) % 2 == 0:
+            choices.append(tuple(segment[i:i + 2]
+                                 for i in range(0, len(segment), 2)))
+        uniform = [prefix + choice for prefix in uniform for choice in choices]
+    fitting = [choice for choice in uniform if len(choice) <= limit]
+    if fitting:
+        return sorted(set(fitting))
     return result
 
 
-def _plan_cells(constraints: dict[str, int]) -> dict[str, tuple[str, ...]]:
+def _plan_cells(constraints: dict[str, int],
+                uniform: set[str] | None = None
+                ) -> dict[str, tuple[str, ...]]:
     """Choose compact layouts while sharing as many pair glyphs as possible."""
-    options = {text: _cell_options(text, limit)
+    uniform = uniform or set()
+    options = {text: _cell_options(text, limit, text in uniform)
                for text, limit in constraints.items()}
     stuck = [text for text, value in options.items() if not value]
     if stuck:
@@ -516,14 +543,17 @@ def plan_labels(exe: bytes, release: ReleasePack, game: str,
     class_targets = _target_strings(class_sources, lang)
     name_targets = _target_name_strings(name_sources, lang)
     class_limits = _read_class_rows(lang.class_names)[1]
+    uniform: set[str] = set()
     constraints: dict[str, int] = {}
     for source, target in zip(class_sources, class_targets):
         limit = class_limits.get(source, CLASS_FIELD_CELLS)
+        if source in class_limits:
+            uniform.add(target)
         constraints[target] = min(constraints.get(target, limit), limit)
     for target in name_targets:
         constraints[target] = min(constraints.get(target, NAME_FIELD_CELLS),
                                   NAME_FIELD_CELLS)
-    cells = _plan_cells(constraints)
+    cells = _plan_cells(constraints, uniform)
     return LabelPlan(
         tuple(class_sources), tuple(class_targets), tuple(name_sources),
         tuple(name_targets), {target: cells[target] for target in class_targets},

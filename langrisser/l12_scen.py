@@ -428,6 +428,17 @@ class Writer:
                     else self.slot_bytes(slot))
         return bytes(out)
 
+    def encoded_cells(self, cells: tuple[str, ...]) -> list[tuple[bytes, bool]]:
+        """Encode an explicit fixed-width cell layout without re-tiling it."""
+        out: list[tuple[bytes, bool]] = []
+        for cell in cells:
+            try:
+                slot = self.slot_of[cell]
+            except KeyError as exc:
+                raise ValueError(f"fixed cell {cell!r} has no font slot") from exc
+            out.append((self.slot_bytes(slot), True))
+        return out
+
     def slot_bytes(self, slot: int) -> bytes:
         if slot < 0 or slot > BANK_BASE + (BANK_LAST - BANK_FIRST) * BANK_WIDTH + 0xFE:
             raise ValueError(f"slot {slot} is outside the plane")

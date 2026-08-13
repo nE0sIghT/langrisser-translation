@@ -14,6 +14,9 @@
   "class_names": "class_names.tsv",
   "exe_names": "exe_names.tsv",
   "forced_pairs": [
+    "×У",
+    "СЛ",
+    " П",
     "ОК",
     "нб"
   ],
