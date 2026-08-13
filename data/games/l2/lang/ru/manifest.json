@@ -9,7 +9,7 @@
   "font": "../../../../fonts/terminus-normal.otb",
   "font_assignments": "../../../../common/font_mapping/l1_2_slots_ru.csv",
   "font_size": 12,
-  "small_font": "../../../../fonts/PixelMplus10-Regular.ttf",
+  "small_font": "../../../../fonts/unscii-8.ttf",
   "small_font_size": 8,
   "class_names": "class_names.tsv",
   "exe_names": "exe_names.tsv",

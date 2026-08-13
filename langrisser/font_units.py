@@ -381,11 +381,19 @@ def fullwidth_cap_at(text: str, i: int, fullwidth_units: set[str]) -> bool:
 
 
 def visual_penalty(text: str, i: int, width: int,
-                   compact_interword_spaces: bool = False) -> int:
+                   compact_interword_spaces: bool = False,
+                   compact_caps_runs: bool = False) -> int:
     if width != 1:
         return 0
     ch = text[i]
     if ch.isupper():
+        # Compact headings should not strand one full-size capital among
+        # paired letters. A boundary pair with the adjacent space can often
+        # tile the whole odd-length word uniformly.
+        if compact_caps_runs and caps_run_len(text, i) >= 3:
+            prev = text[i - 1] if i else ""
+            nxt = text[i + 1] if i + 1 < len(text) else ""
+            return 20 if prev.isupper() and nxt.isupper() else 10
         # Lone capital followed by lowercase: the centered native glyph
         # leaves a gap before the left-aligned tail ("Y es", "Г из").
         # All-caps words (HARD, MP) stay penalty-free.
@@ -459,7 +467,8 @@ def tile_text(text: str, has_unit, cost=None, base_pos: int = 0,
                 continue
             cand = (
                 cost(piece) + tail[0],
-                visual_penalty(text, i, width, compact_interword_spaces)
+                visual_penalty(text, i, width, compact_interword_spaces,
+                               compact_caps_runs)
                 + tail[1],
                 [tok] + tail[2],
             )

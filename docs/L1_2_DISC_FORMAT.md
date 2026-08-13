@@ -836,9 +836,15 @@ Colour is part of the 8x8 glyph pixels, not a property applied to the whole
 label. Native status glyphs use palette index 2 or 14, while ordinary generated
 Cyrillic uses index 1. The release records a `custom_ink` for labels that need
 a colour-specific private glyph; native visual aliases keep their verified
-original pixels. The Russian mapping is `Зона`, `Попр.`, `ОМ`, `ОД`, `УР`,
+original pixels. The Russian mapping is `Зона`, `Бонус`, `ОМ`, `ОД`, `УР`,
 `А`, `Т`, `З` and `Щ`. Thus the composed status labels become `АТ`, `ЗЩ`,
 `А+` and `З+`; the isolated `A`/`D` cells become `А`/`З`.
+
+The 12x12 card has a measured ten-cell class field. A `class_names.tsv` row
+may add a third, stricter cell limit when another established renderer clips
+that layout. The observed 8x8 rendering of `Мастер меча` is constrained to
+nine cells and becomes `М|а|с|т|е|р| |ме|ча`, without shortening the displayed
+name or changing the ten-cell default for other classes.
 
 The joint class/name cell planner also performs bounded two-for-one pair-set
 reductions. This keeps the translated text unchanged while freeing the four

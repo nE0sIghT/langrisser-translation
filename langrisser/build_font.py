@@ -75,6 +75,22 @@ REDRAWN_GLYPHS = {
 # and compress the body or tail by one row, staying on the shared
 # baseline. Rows are centered horizontally in the cell.
 WIDE_CAPS_COMPACT = {
+    # This single is also used at the start of mixed-case class names. Keep
+    # its bottom on the running-text baseline instead of one row below it.
+    "Б": (
+        "#####.",
+        "#.....",
+        "#.....",
+        "#####.",
+        "#....#",
+        "#....#",
+        "#....#",
+        "#....#",
+        "#....#",
+        "#####.",
+        "......",
+        "......",
+    ),
     "Ё": (
         ".#..#.",
         "......",

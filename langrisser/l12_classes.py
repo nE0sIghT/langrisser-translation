@@ -153,8 +153,46 @@ def _read_names(path: Path) -> dict[str, str]:
         }
 
 
+def _read_class_rows(path: Path) -> tuple[dict[str, str], dict[str, int]]:
+    """Read class labels and optional per-label display-cell limits."""
+    names: dict[str, str] = {}
+    limits: dict[str, int] = {}
+    if not path.is_file():
+        return names, limits
+    with path.open(encoding="utf-8") as fh:
+        for line_no, line in enumerate(fh, 1):
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            fields = line.split("\t")
+            if len(fields) not in (2, 3):
+                raise SystemExit(
+                    f"{path}:{line_no}: expected JP<TAB>translation"
+                    "[<TAB>cell-limit]")
+            jp, target = fields[:2]
+            if not target or len(target) > MAX_CLASS_CELLS:
+                raise SystemExit(
+                    f"{path}:{line_no}: class name must occupy 1.."
+                    f"{MAX_CLASS_CELLS} characters, got {target!r}")
+            key = unicodedata.normalize("NFKC", jp)
+            names[key] = target
+            if len(fields) == 3:
+                try:
+                    limit = int(fields[2])
+                except ValueError as exc:
+                    raise SystemExit(
+                        f"{path}:{line_no}: invalid cell limit {fields[2]!r}") \
+                        from exc
+                if not 1 <= limit <= CLASS_FIELD_CELLS:
+                    raise SystemExit(
+                        f"{path}:{line_no}: cell limit must be 1.."
+                        f"{CLASS_FIELD_CELLS}, got {limit}")
+                limits[key] = limit
+    return names, limits
+
+
 def _read_overrides(path: Path) -> dict[str, str]:
-    return _read_display_overrides(path, MAX_CLASS_CELLS, "class name")
+    return _read_class_rows(path)[0]
 
 
 def _read_display_overrides(path: Path, maximum: int,
@@ -486,10 +524,11 @@ def plan_labels(exe: bytes, release: ReleasePack, game: str,
     name_sources, _ = _name_source_strings(exe, text_address, layout)
     class_targets = _target_strings(class_sources, lang)
     name_targets = _target_name_strings(name_sources, lang)
+    class_limits = _read_class_rows(lang.class_names)[1]
     constraints: dict[str, int] = {}
-    for target in class_targets:
-        constraints[target] = min(constraints.get(target, CLASS_FIELD_CELLS),
-                                  CLASS_FIELD_CELLS)
+    for source, target in zip(class_sources, class_targets):
+        limit = class_limits.get(source, CLASS_FIELD_CELLS)
+        constraints[target] = min(constraints.get(target, limit), limit)
     for target in name_targets:
         constraints[target] = min(constraints.get(target, NAME_FIELD_CELLS),
                                   NAME_FIELD_CELLS)

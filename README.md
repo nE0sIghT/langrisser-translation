@@ -85,6 +85,8 @@ Bundled third-party fonts:
   `data/fonts/Spleen-LICENSE`.
 - `data/fonts/PixelMplus*.ttf`: PixelMplus / M+ Fonts, M+ Font License. See
   `data/fonts/PixelMplus-README.txt`.
+- `data/fonts/unscii-8.ttf`: UNSCII 8, public domain / CC0. See
+  `data/fonts/UNSCII-README.md`.
 - `data/fonts/LiberationSansNarrow-Bold.ttf`: Liberation Sans Narrow, GPL-2
   with font exception. See `data/fonts/LiberationSansNarrow-COPYRIGHT.txt`.
 - `data/fonts/DejaVuSerif-Bold.ttf`: DejaVu Fonts, Bitstream Vera / public
