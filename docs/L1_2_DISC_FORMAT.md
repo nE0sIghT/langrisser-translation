@@ -675,10 +675,29 @@ Russian project term takes precedence; an external disagreement must be
 resolved explicitly rather than silently changing that term.
 
 **Screens the engine typesets itself.** The title menu, the world-map header
-`シナリオ　１`, the status bar `SCENARIO 1 TURN 0`, the pre-battle menu
+`シナリオ　１`, the pre-battle menu
 (`兵士配属`, `アイテム装備`, `指揮官配置`, `出撃`), the shop, the options
 screen and the unit command menu are all drawn with the tile font described
 above, not with `FONT.DAT`.
+
+**The battle status bar uses the 8x8 small font in IMG asset `#0`.** Fresh
+L1 RAM/VRAM dumps identify each letter of `SCENARIO` and `TURN` as a `SPRT_8`
+primitive. `SCENARIO` reads the slot table
+`9a 9b 9c 8d 9d 8c 9e 9f`, at EXE file offset `0x6EDC8` in L1 and `0x6F368`
+in L2. `TURN` loops over four consecutive slots from base `0x8A`; the two
+`addiu a0,s2,0x8a` instructions are at L1 file offsets `0x36614`/`0x36634`
+and L2 offsets `0x34E58`/`0x34E78`.
+
+These sources share native cells: `SCENARIO` uses slot `0x8C` for `R` and
+`0x8D` for `N`, both inside the original `TURN` run. Overwriting that run with
+`ХОД ` was rejected in runtime: it changed `R` to orange `Д` and `N` to a
+blank, producing `SCE AДIO`. The builder instead reserves a separate
+contiguous four-slot run for `ХОД `, patches both loop immediates, and rewrites
+the `SCENARIO` table to independently allocated coloured glyphs. It preserves
+the native coloured `C`, `E` and `A` cells for the identical Cyrillic shapes
+`С`, `Е` and `А`. The source table and all four instructions are validated
+against release data before writing. IMG asset `#3` is unrelated to this
+status row and must not be patched for either label.
 
 **The main-menu save-list screen uses the same tile font through `MAP.DAT`.**
 This is the screen opened through `Загрузка` (`LOAD`) in the main menu, not a

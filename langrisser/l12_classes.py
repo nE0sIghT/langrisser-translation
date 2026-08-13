@@ -60,6 +60,18 @@ class StaticSmallLabel:
 
 
 @dataclass(frozen=True)
+class StatusSmallFont:
+    ink: int
+    scenario_source: str
+    scenario_table_offset: int
+    scenario_source_slots: tuple[int, ...]
+    scenario_native_aliases: dict[str, int]
+    turn_source: str
+    turn_immediate_offsets: tuple[int, ...]
+    turn_source_base: int
+
+
+@dataclass(frozen=True)
 class ClassLayout:
     pointer_table: int
     pointer_count: int
@@ -77,6 +89,7 @@ class ClassLayout:
     static_small_labels: tuple[StaticSmallLabel, ...]
     static_small_map_regions: tuple[tuple[int, int], ...]
     small_reclaimable_slots: frozenset[int]
+    status_small_font: StatusSmallFont | None
 
 
 def load_layout(release: ReleasePack, game: str) -> ClassLayout:
@@ -88,6 +101,26 @@ def load_layout(release: ReleasePack, game: str) -> ClassLayout:
         raw = root["games"][game]
     except KeyError as exc:
         raise SystemExit(f"{path}: no executable layout for {game}") from exc
+    status_raw = raw.get("status_small_font")
+    status = None
+    if status_raw is not None:
+        scenario = status_raw["scenario"]
+        turn = status_raw["turn"]
+        status = StatusSmallFont(
+            ink=int(status_raw["ink"]),
+            scenario_source=str(scenario["source"]),
+            scenario_table_offset=_integer(scenario["table_offset"]),
+            scenario_source_slots=tuple(
+                _integer(value) for value in scenario["source_slots"]),
+            scenario_native_aliases={
+                str(key): _integer(value)
+                for key, value in scenario["native_aliases"].items()
+            },
+            turn_source=str(turn["source"]),
+            turn_immediate_offsets=tuple(
+                _integer(value) for value in turn["immediate_offsets"]),
+            turn_source_base=_integer(turn["source_base"]),
+        )
     return ClassLayout(
         pointer_table=_integer(raw["class_pointer_table"]),
         pointer_count=int(raw["class_pointer_count"]),
@@ -133,6 +166,7 @@ def load_layout(release: ReleasePack, game: str) -> ClassLayout:
         small_reclaimable_slots=frozenset(
             _integer(value)
             for value in raw.get("small_font_reclaimable_slots", [])),
+        status_small_font=status,
     )
 
 
@@ -597,10 +631,11 @@ def _patch_small_font(archive: bytes, layout: ClassLayout,
                 f"small-font glyph {code:#04x} is neither blank nor reclaimable")
         glyph = _small_glyph(token, font, ink)
         used = set(glyph.getdata()) - {0}
-        if used != {ink}:
+        expected = set() if not token.strip() else {ink}
+        if used != expected:
             raise SystemExit(
                 f"small-font glyph {token!r} has palette indices {used}, "
-                f"expected only {ink}")
+                f"expected {expected}")
         image.paste(glyph, (x, y))
         if list(image.crop((x, y, x + 8, y + 8)).getdata()) \
                 != list(glyph.getdata()):
@@ -766,6 +801,7 @@ def _native_small_slot(source: int) -> int:
 def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
                  lang: LanguagePack, assignments: Path,
                  static_labels: dict[str, str] | None = None,
+                 status_labels: dict[str, str] | None = None,
                  ) -> tuple[bytes, bytes, dict[str, object]]:
     """Translate class/name pools and every established renderer atomically."""
     from langrisser import l12_class_plane as plane
@@ -831,6 +867,34 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
             raise SystemExit(
                 f"static small-font label {source!r} has an oversized cell")
         static_cells[source] = cells
+
+    status_labels = status_labels or {}
+    status = layout.status_small_font
+    if status_labels and status is None:
+        raise SystemExit(f"{game}: status labels have no release layout")
+    status_cells: dict[str, tuple[str, ...]] = {}
+    if status is not None and status_labels:
+        expected = {status.scenario_source, status.turn_source}
+        if set(status_labels) != expected:
+            raise SystemExit(
+                f"{game}: status label set differs from release layout; "
+                f"missing={sorted(expected - set(status_labels))}, "
+                f"unknown={sorted(set(status_labels) - expected)}")
+        for source in sorted(expected):
+            cells = tuple(cell if cell.strip() else " "
+                          for cell in status_labels[source].split("|"))
+            if any(len(cell) > 1 for cell in cells):
+                raise SystemExit(
+                    f"status label {source!r} requires single-character cells")
+            status_cells[source] = cells
+        if len(status_cells[status.scenario_source]) != \
+                len(status.scenario_source_slots):
+            raise SystemExit(
+                f"status label {status.scenario_source!r} has "
+                f"{len(status_cells[status.scenario_source])} cells, expected "
+                f"{len(status.scenario_source_slots)}")
+        if len(status_cells[status.turn_source]) < 2:
+            raise SystemExit("TURN status label must contain at least two cells")
     default_static_units = {
         cell for label in layout.static_small_labels
         if label.custom_ink == 1
@@ -846,14 +910,48 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
                            for label in layout.static_small_labels
                            for cell in static_cells.get(label.source, ())
                            if label.custom_ink != 1 and cell.strip()})
-    if len(custom) + len(styled_units) > len(available):
+    turn_slots: tuple[int, ...] = ()
+    status_units: list[tuple[str, int]] = []
+    if status is not None and status_cells:
+        turn_cells = status_cells[status.turn_source]
+        # The renderer computes every TURN slot as base + index. Reserve one
+        # contiguous run before ordinary allocation can fragment it.
+        candidates = [
+            start for start in sorted(layout.small_reclaimable_slots)
+            if all(start + index in layout.small_reclaimable_slots
+                   for index in range(len(turn_cells)))
+        ]
+        if not candidates:
+            raise SystemExit(
+                f"status label {status.turn_source!r} needs a contiguous "
+                f"run of {len(turn_cells)} reclaimable small-font slots")
+        turn_slots = tuple(candidates[0] + index
+                           for index in range(len(turn_cells)))
+        available = [slot for slot in available if slot not in turn_slots]
+        aliases = status.scenario_native_aliases
+        unknown_aliases = set(aliases) - set(status_cells[status.scenario_source])
+        if unknown_aliases:
+            raise SystemExit("unused SCENARIO native alias(es): "
+                             + ", ".join(sorted(unknown_aliases)))
+        custom_status_cells = [
+            cell for cell in status_cells[status.scenario_source]
+            if cell.strip() and cell not in aliases
+        ]
+        status_units = sorted({(cell, status.ink)
+                               for cell in custom_status_cells})
+
+    needed = len(custom) + len(styled_units) + len(status_units)
+    if needed > len(available):
         raise SystemExit(
-            f"small-font labels need {len(custom) + len(styled_units)} "
+            f"small-font labels need {needed} "
             "private cells; "
             f"only {len(available)} are writable")
     small_slots = {" ": 0, **dict(zip(custom, available[:len(custom)]))}
     styled_slots = dict(zip(
         styled_units, available[len(custom):len(custom) + len(styled_units)]))
+    status_start = len(custom) + len(styled_units)
+    status_slots = dict(zip(
+        status_units, available[status_start:status_start + len(status_units)]))
 
     static_report: list[dict[str, object]] = []
     for label in layout.static_small_labels:
@@ -899,6 +997,58 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
             "source_slots": list(source_slots),
             "target_slots": list(target_slots),
             "custom_ink": label.custom_ink,
+        })
+
+    status_report: list[dict[str, object]] = []
+    if status is not None and status_cells:
+        aliases = status.scenario_native_aliases
+        scenario_cells = status_cells[status.scenario_source]
+        scenario_targets = tuple(
+            aliases[cell] if cell in aliases
+            else status_slots[(cell, status.ink)]
+            for cell in scenario_cells)
+        source_raw = bytes(status.scenario_source_slots)
+        target_raw = bytes(scenario_targets)
+        offset = status.scenario_table_offset
+        if exe[offset:offset + len(source_raw)] != source_raw:
+            raise SystemExit(
+                f"status label {status.scenario_source!r} source table "
+                f"changed at {offset:#x}: "
+                f"{exe[offset:offset + len(source_raw)].hex()}")
+        out[offset:offset + len(target_raw)] = target_raw
+        if out[offset:offset + len(target_raw)] != target_raw:
+            raise SystemExit(
+                f"status label {status.scenario_source!r} failed write-back")
+        status_report.append({
+            "source": status.scenario_source,
+            "target": "".join(scenario_cells),
+            "source_slots": list(status.scenario_source_slots),
+            "target_slots": list(scenario_targets),
+            "table_offset": offset,
+        })
+
+        turn_cells = status_cells[status.turn_source]
+        for offset in status.turn_immediate_offsets:
+            word, = struct.unpack_from("<I", exe, offset)
+            # addiu a0,s2,base
+            if word & 0xFFFF0000 != 0x26440000 \
+                    or word & 0xFFFF != status.turn_source_base:
+                raise SystemExit(
+                    f"status label {status.turn_source!r} producer changed "
+                    f"at {offset:#x}: {word:#010x}")
+            struct.pack_into("<I", out, offset,
+                             (word & 0xFFFF0000) | turn_slots[0])
+            written, = struct.unpack_from("<I", out, offset)
+            if written != (word & 0xFFFF0000) | turn_slots[0]:
+                raise SystemExit(
+                    f"status label {status.turn_source!r} failed write-back")
+        status_report.append({
+            "source": status.turn_source,
+            "target": "".join(turn_cells),
+            "source_slots": [status.turn_source_base + index
+                             for index in range(len(turn_cells))],
+            "target_slots": list(turn_slots),
+            "immediate_offsets": list(status.turn_immediate_offsets),
         })
 
     class_encoded = {
@@ -1003,6 +1153,12 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
     glyph_codes = {(unit, 1): slot for unit, slot in small_slots.items()
                    if unit in small_units and unit != " "}
     glyph_codes.update(styled_slots)
+    glyph_codes.update(status_slots)
+    if status is not None and status_cells:
+        glyph_codes.update({
+            (cell, status.ink): slot
+            for cell, slot in zip(status_cells[status.turn_source], turn_slots)
+        })
     small_payload, packed_before, packed_after = _patch_small_font(
         archive, layout, glyph_codes, lang)
     report = {
@@ -1027,6 +1183,7 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
         "decoder_hooks": hooks,
         "preserved_small_font_labels": preserved,
         "static_small_font_labels": static_report,
+        "status_small_font_labels": status_report,
         "small_font_asset": layout.small_font_asset,
         "small_font_packed_before": packed_before,
         "small_font_packed_after": packed_after,

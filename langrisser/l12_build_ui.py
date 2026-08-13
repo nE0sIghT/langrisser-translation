@@ -43,6 +43,7 @@ RECLAIM = "!reclaim:"
 FIXED = "!fixed:"
 PATCH = "!patch:"
 SMALL = "!small:"
+STATUS = "!status:"
 
 
 def read_pack(path: Path) -> dict[str, str]:
@@ -399,6 +400,7 @@ def main() -> None:
     fixed_values = directive_values(pack, FIXED)
     patch_values = directive_values(pack, PATCH)
     small_values = directive_values(pack, SMALL)
+    status_values = directive_values(pack, STATUS)
     expected_directives = set(fixed_values) | set(patch_values)
     unknown = expected_directives - set(producers)
     if unknown:
@@ -555,9 +557,12 @@ def main() -> None:
     if args.assignments:
         patched_exe, small_payload, class_report = patch_labels(
             bytes(out), archive, release, game.code, lang,
-            Path(args.assignments), small_values)
+            Path(args.assignments), small_values, status_values)
         out = bytearray(patched_exe)
         payloads[int(class_report["small_font_asset"])] = small_payload
+    elif status_values:
+        raise SystemExit("status labels require --assignments for shared "
+                         "small-font allocation")
 
     rebuilt = imgdat.rebuild_img_within(archive, payloads, len(archive))
     if len(rebuilt) > len(archive):

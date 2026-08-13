@@ -1,4 +1,6 @@
 # Japanese UI string (or @offset:length)	Russian, one cell per character
+!status:SCENARIO	С|Ц|Е|Н|А|Р|И|Й
+!status:TURN	Х|О|Д|
 !fixed:アイテム装備	Ве|щи| | | |
 !fixed:指揮官	"От|ря|д "
 !patch:決定	O|K
@@ -18,8 +20,8 @@
 LOAD	За|гр|уз|ка
 シナリオ　　	Сц|ен|ар|ий| | 
 ENEMY　PHASE	Вр|аг|||||||||
-TURN	Хо|д | | 
-SCENARIO	Сц|ен|ар|ий| | | | 
+TURN	"Хо|д | | "
+SCENARIO	"Сц|ен|ар|ий| | | | "
 シナリオ	Сц|ен|ар|ий
 の続き	Пр|од| 
 装備購入売却	Ве|щи|Ку|пи|Пр|од

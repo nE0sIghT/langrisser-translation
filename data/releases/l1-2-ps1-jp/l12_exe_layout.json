@@ -38,6 +38,20 @@
         "0x52", "0x54", "0x55", "0x57", "0x58", "0x59", "0x5A",
         "0x5B", "0x5D", "0x5E", "0x5F"
       ],
+      "status_small_font": {
+        "ink": 14,
+        "scenario": {
+          "source": "SCENARIO",
+          "table_offset": "0x6EDC8",
+          "source_slots": ["0x9A", "0x9B", "0x9C", "0x8D", "0x9D", "0x8C", "0x9E", "0x9F"],
+          "native_aliases": {"С": "0x9B", "Е": "0x9C", "А": "0x9D"}
+        },
+        "turn": {
+          "source": "TURN",
+          "immediate_offsets": ["0x36614", "0x36634"],
+          "source_base": "0x8A"
+        }
+      },
       "small_font_static_labels": [
         {"source": "しきはんい", "slots": ["0x30", "0x31", "0x32", "0x33", "0x34"], "offsets": ["0xAAC", "0xC9C"]},
         {"source": "しゅうせい", "slots": ["0x30", "0x35", "0x36", "0x37", "0x34"], "offsets": ["0xAE4", "0xCAA"]},
@@ -89,6 +103,20 @@
         "0x52", "0x54", "0x55", "0x57", "0x58", "0x59", "0x5A",
         "0x5B", "0x5D", "0x5E", "0x5F"
       ],
+      "status_small_font": {
+        "ink": 14,
+        "scenario": {
+          "source": "SCENARIO",
+          "table_offset": "0x6F368",
+          "source_slots": ["0x9A", "0x9B", "0x9C", "0x8D", "0x9D", "0x8C", "0x9E", "0x9F"],
+          "native_aliases": {"С": "0x9B", "Е": "0x9C", "А": "0x9D"}
+        },
+        "turn": {
+          "source": "TURN",
+          "immediate_offsets": ["0x34E58", "0x34E78"],
+          "source_base": "0x8A"
+        }
+      },
       "small_font_static_labels": [
         {"source": "しきはんい", "slots": ["0x30", "0x31", "0x32", "0x33", "0x34"], "offsets": ["0xABC", "0xCAC"]},
         {"source": "しゅうせい", "slots": ["0x30", "0x35", "0x36", "0x37", "0x34"], "offsets": ["0xAF4", "0xCBA"]},
