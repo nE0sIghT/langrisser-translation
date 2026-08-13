@@ -18,13 +18,15 @@ so the wording can be shortened where it actually matters.
 from __future__ import annotations
 
 import argparse
+import os
 import re
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from langrisser.game import add_game_args, game_from_args
 from langrisser.l12_phrases import rebuild as rebuild_phrases
 from langrisser.container import pad_chunk, rebuild_container_fixed_size
-from langrisser.l12_scen import (NAME_PART, PHRASE_PART, Reader, Writer,
+from langrisser.l12_scen import (NAME_PART, PHRASE_PART, Chunk, Reader, Writer,
                                  load_assignments,
                                  merged_plane, pack_chunk, read_chunks)
 from langrisser.scen import read_chunk_spans
@@ -34,6 +36,27 @@ from langrisser.scen import load_charmap_csv
 
 PART_RE = re.compile(r"^# part (\d+)")
 RECORD_RE = re.compile(r"^(\d+)\t(.*)$")
+
+_worker_writer: Writer | None = None
+
+
+def _init_worker(plane: dict[int, str], fullwidth_units: set[str]) -> None:
+    global _worker_writer
+    _worker_writer = Writer(plane, fullwidth_units=fullwidth_units)
+
+
+def _rewrite_chunk(job: tuple[Chunk, dict[tuple[int, int], str], bytes]
+                   ) -> tuple[int, bytes]:
+    """Compress and pack one independent chunk."""
+    chunk, edited, original = job
+    if _worker_writer is None:
+        raise RuntimeError("SCEN rewrite worker was not initialized")
+    table, rewritten = rebuild_phrases(chunk, edited, _worker_writer)
+    parts: list[list[bytes]] = [list(part) for part in chunk.parts]
+    parts[chunk.phrase_part] = table
+    for (part, string), raw in rewritten.items():
+        parts[part][string] = raw
+    return chunk.index, pack_chunk(original, parts, cap=False)
 
 
 def read_pack(path: Path) -> dict[tuple[int, int], str]:
@@ -81,6 +104,11 @@ def main() -> None:
                     help="Target-language slot table; default is the pack's. "
                          "The encoder needs it because a sacrificed slot no "
                          "longer draws the kanji the Japanese map names.")
+    ap.add_argument(
+        "--jobs", type=int, default=0,
+        help="Parallel chunk compressors (default: up to 8; 1 disables the "
+             "process pool).",
+    )
     args = ap.parse_args()
 
     game = game_from_args(args)
@@ -89,7 +117,6 @@ def main() -> None:
     font = load_charmap_csv(Path(args.font_map) if args.font_map else game.font_map)
     table = Path(args.assignments) if args.assignments else lang.font_assignments
     plane = merged_plane(font, load_assignments(table)) if table.exists() else font
-    writer = Writer(plane, fullwidth_units=set(lang.fullwidth_units))
     root = Path(args.translation_root) if args.translation_root else lang.script_dir
     scen = Path(args.scen) if args.scen else Path(
         "work", game.code, "extracted", "SCEN.DAT")
@@ -115,6 +142,7 @@ def main() -> None:
                 reference[(pi, si)] = first.parts[at][si]
 
     translated = applied = skipped = 0
+    jobs: list[tuple[Chunk, dict[tuple[int, int], str], bytes]] = []
     for chunk in read_chunks(bytes(blob)):
         pack_file = root / f"chunk_{chunk.index:03d}.txt"
         records = dict(read_pack(pack_file)) if pack_file.exists() else {}
@@ -131,31 +159,38 @@ def main() -> None:
         if not records:
             continue
         reader = Reader(font, chunk)
-        parts: list[list[bytes]] = [list(p) for p in chunk.parts]
         edited: dict[tuple[int, int], str] = {}
         for (pi, si), text in sorted(records.items()):
-            if pi >= len(parts) or si >= len(parts[pi]):
+            if pi >= len(chunk.parts) or si >= len(chunk.parts[pi]):
                 raise SystemExit(
                     f"{pack_file}: part {pi} record {si} is not in this chunk")
-            was = parts[pi][si]
+            was = chunk.parts[pi][si]
             if not was:
                 continue
             if text == reader.decode(was, expand=False):
                 continue
             edited[(pi, si)] = text
-        touched = len(edited)
-        if touched:
-            table, rewritten = rebuild_phrases(chunk, edited, writer)
-            parts[chunk.phrase_part] = table
-            for (pi, si), raw in rewritten.items():
-                parts[pi][si] = raw
-        if not touched:
+        if not edited:
             continue
-        # Uncapped: a chunk may outgrow its own padding, and the layout below
-        # pays for it out of the container's.
-        pieces[chunk.index] = pack_chunk(bytes(blob[chunk.start:chunk.end]),
-                                         parts, cap=False)
-        applied += touched
+        jobs.append((chunk, edited, bytes(blob[chunk.start:chunk.end])))
+        applied += len(edited)
+
+    workers = args.jobs or min(8, os.cpu_count() or 1)
+    if workers < 1:
+        raise SystemExit("--jobs must be 0 or a positive integer")
+    if workers == 1 or len(jobs) < 2:
+        _init_worker(plane, set(lang.fullwidth_units))
+        for index, packed in map(_rewrite_chunk, jobs):
+            pieces[index] = packed
+    else:
+        with ProcessPoolExecutor(
+                max_workers=min(workers, len(jobs)),
+                initializer=_init_worker,
+                initargs=(plane, set(lang.fullwidth_units))) as pool:
+            # map preserves input order, so failures and results stay
+            # deterministic even though the compression runs concurrently.
+            for index, packed in pool.map(_rewrite_chunk, jobs, chunksize=1):
+                pieces[index] = packed
 
     # Same layout Langrisser V uses: 0x800 alignment, reclaim whole sectors of
     # trailing padding from the back, and refuse rather than break either rule.

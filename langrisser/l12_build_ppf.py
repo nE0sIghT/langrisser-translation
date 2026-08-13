@@ -96,6 +96,10 @@ def main() -> None:
                          "but retain script, FONT.DAT, and translated bitmap assets.")
     ap.add_argument("--skip-img", action="store_true",
                     help="Diagnostic build: keep IMG.DAT byte-identical.")
+    ap.add_argument(
+        "--jobs", type=int, default=0,
+        help="Parallel L1/L2 SCEN chunk compressors (default: up to 8).",
+    )
     args = ap.parse_args()
 
     release = release_from_args(args, platform="ps1")
@@ -159,6 +163,7 @@ def main() -> None:
                   "--lang", args.lang, "--game", game, "--release", release.code,
                   "--translation-root", roots[game],
                   "--assignments", build_assignments,
+                  "--jobs", args.jobs,
                   "--out-scen", out_scen]
         run(*insert)
         injections[release.media_path("SCEN.DAT", game)] = out_scen

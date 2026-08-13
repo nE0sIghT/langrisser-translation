@@ -441,6 +441,17 @@ builds; Russian speaker coverage is enforced by
 The PPF build automatically validates engine-specific SYSTEM UI constraints,
 including startup-menu VRAM-atlas rows and other tight fixed-width fields.
 
+Langrisser I & II share one disc and one font plane, so their Russian packs are
+built together:
+
+```bash
+python3 -m langrisser.l12_build_ppf --lang ru --jobs 8
+```
+
+The L1/L2 builder compresses independent SCEN chunks in parallel. Omitting
+`--jobs` uses up to eight processes; pass `--jobs 1` for a serial diagnostic
+build or a higher explicit value on a machine with sufficient CPU and memory.
+
 Generated outputs for language suffix `<s>`:
 
 - `work/l5/build/langrisser_v_<s>.bin`

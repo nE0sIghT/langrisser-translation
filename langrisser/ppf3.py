@@ -7,6 +7,7 @@ from pathlib import Path
 # stored in the patch header, refusing to patch a mismatched image.
 BLOCKCHECK_OFFSET = 0x9320
 BLOCKCHECK_SIZE = 1024
+COMPARE_BLOCK_SIZE = 1 << 20
 
 
 def write_ppf3(
@@ -35,10 +36,20 @@ def write_ppf3(
     if use_blockcheck:       # 1024-byte image validation block
         out += original[BLOCKCHECK_OFFSET:BLOCKCHECK_OFFSET + BLOCKCHECK_SIZE]
 
+    original_view = memoryview(original)
+    modified_view = memoryview(modified)
     i = 0
     records = 0
     n = len(original)
     while i < n:
+        # Disc patches are sparse. Comparing a whole aligned block in C avoids
+        # hundreds of millions of Python byte lookups in unchanged sectors;
+        # changed blocks still use the exact bytewise record rules below.
+        if i % COMPARE_BLOCK_SIZE == 0:
+            end = min(i + COMPARE_BLOCK_SIZE, n)
+            if original_view[i:end] == modified_view[i:end]:
+                i = end
+                continue
         if original[i] == modified[i]:
             i += 1
             continue
