@@ -42,19 +42,6 @@ EXPECTED_MOVE_A1_S0 = 0x02002821
 EXPECTED_A0_DELAY = 0x308400FF     # andi a0, a0, 0xff
 EXPECTED_A3_DELAY = 0x26460001     # addiu a2, s2, 1
 
-# These are native Latin capitals in the original asset #0. Cyrillic uses the
-# exact same shapes, so the existing pixels are reused rather than redrawn.
-VISUAL_ALIAS_SLOTS = {
-    "А": 0x9D, "Е": 0x9C, "М": 0x05, "Н": 0x08, "О": 0x9F,
-    "Р": 0x06, "С": 0x9B, "Т": 0x8A, "Х": 0x8E,
-}
-VISUAL_ALIAS_MASKS = {
-    "А": 0x0066667E6666663C, "Е": 0x007F46061E06467F,
-    "М": 0x0063636B7F7F7763, "Н": 0x006363637F636363,
-    "О": 0x003C66666666663C, "Р": 0x000F06063E66663F,
-    "С": 0x003C66060606663C, "Т": 0x0018181818185A7E,
-    "Х": 0x0063773E1C3E7763,
-}
 EXPECTED_BLANK_SLOTS = frozenset(
     (0x00, 0x0B, 0x0C, 0x1E, 0x40, *range(0xAE, 0x100)))
 
@@ -88,6 +75,7 @@ class ClassLayout:
     preserved_pointer_tables: tuple[int, ...]
     static_small_labels: tuple[StaticSmallLabel, ...]
     static_small_map_regions: tuple[tuple[int, int], ...]
+    small_reclaimable_slots: frozenset[int]
 
 
 def load_layout(release: ReleasePack, game: str) -> ClassLayout:
@@ -141,6 +129,9 @@ def load_layout(release: ReleasePack, game: str) -> ClassLayout:
             (_integer(start), _integer(end))
             for start, end in raw.get("small_font_static_map_regions", [])
         ),
+        small_reclaimable_slots=frozenset(
+            _integer(value)
+            for value in raw.get("small_font_reclaimable_slots", [])),
     )
 
 
@@ -539,10 +530,6 @@ def plan_labels(exe: bytes, release: ReleasePack, game: str,
         {target: cells[target] for target in name_targets})
 
 
-def _image_mask(image: Image.Image) -> int:
-    return sum(1 << index for index, value in enumerate(image.getdata()) if value)
-
-
 def _patch_small_font(archive: bytes, layout: ClassLayout,
                       glyph_codes: dict[tuple[str, int], int], lang: LanguagePack
                       ) -> tuple[bytes, int, int]:
@@ -562,16 +549,22 @@ def _patch_small_font(archive: bytes, layout: ClassLayout,
                                     (slot >> 4) * 8 + 8)).getdata())}
     if blank != set(EXPECTED_BLANK_SLOTS):
         raise SystemExit("small-font blank-slot signature does not match release")
-    for ch, slot in VISUAL_ALIAS_SLOTS.items():
-        tile = image.crop(((slot & 15) * 8, (slot >> 4) * 8,
-                           (slot & 15) * 8 + 8, (slot >> 4) * 8 + 8))
-        if _image_mask(tile) != VISUAL_ALIAS_MASKS[ch]:
-            raise SystemExit(f"small-font visual alias {ch!r} changed at {slot:#x}")
+    if layout.small_reclaimable_slots & set(EXPECTED_BLANK_SLOTS):
+        raise SystemExit("small-font reclaimable and blank slots overlap")
+    if any(slot not in range(256) for slot in layout.small_reclaimable_slots):
+        raise SystemExit("small-font reclaimable slot is outside the atlas")
+    if any(not any(image.crop(((slot & 15) * 8, (slot >> 4) * 8,
+                               (slot & 15) * 8 + 8,
+                               (slot >> 4) * 8 + 8)).getdata())
+           for slot in layout.small_reclaimable_slots):
+        raise SystemExit("small-font reclaimable slot is unexpectedly blank")
     for (token, ink), code in glyph_codes.items():
         x, y = (code & 0x0F) * 8, (code >> 4) * 8
         original = image.crop((x, y, x + 8, y + 8))
-        if any(original.getdata()):
-            raise SystemExit(f"small-font glyph {code:#04x} is not blank")
+        if (any(original.getdata())
+                and code not in layout.small_reclaimable_slots):
+            raise SystemExit(
+                f"small-font glyph {code:#04x} is neither blank nor reclaimable")
         glyph = _small_glyph(token, font, ink)
         used = set(glyph.getdata()) - {0}
         if used != {ink}:
@@ -721,6 +714,25 @@ def _preserved_small_strings(exe: bytes, text_address: int,
     return result
 
 
+def _native_small_slot(source: int) -> int:
+    """Map a byte through the unmodified common small-font decoder."""
+    if source == 0xDE:
+        return 0x70
+    if source == 0xDF:
+        return 0x71
+    if source >= 0xB1:
+        return source - 0x70
+    if source == 0xB0:
+        return 0x6E
+    if source == 0xA5:
+        return 0x20
+    if source == 0x20:
+        return 0x40
+    if source < 0x3A:
+        return source - 0x1E
+    return source - 0x35
+
+
 def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
                  lang: LanguagePack, assignments: Path,
                  static_labels: dict[str, str] | None = None,
@@ -739,6 +751,16 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
     plane.check_live_spans(exe, text_address, converter)
     preserved_raw = _preserved_small_strings(exe, text_address, layout)
     preserved_bytes = {byte for raw in preserved_raw for byte in raw}
+    protected_slots = {
+        slot & 0xFF
+        for label in layout.static_small_labels
+        for slot in label.slots
+    } | {_native_small_slot(byte) for byte in preserved_bytes}
+    overlap = layout.small_reclaimable_slots & protected_slots
+    if overlap:
+        raise SystemExit(
+            "small-font reclaimable slots overlap preserved labels: "
+            + ", ".join(f"{slot:#04x}" for slot in sorted(overlap)))
     sources = [byte for byte in converter.free_source_bytes()
                if byte not in layout.small_intercepted
                and byte not in preserved_bytes]
@@ -785,21 +807,21 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
         for cell in static_cells.get(label.source, ())
     }
     small_units = units + sorted(default_static_units - set(units))
-    custom = [unit for unit in small_units
-              if unit != " " and unit not in VISUAL_ALIAS_SLOTS]
-    available = sorted(EXPECTED_BLANK_SLOTS - {0})
+    custom = [unit for unit in small_units if unit != " "]
+    # Preserve occupied native cells unless the verified blank pool is
+    # exhausted. Reclaimed kana slots are the overflow, not the first choice.
+    available = (sorted(EXPECTED_BLANK_SLOTS - {0})
+                 + sorted(layout.small_reclaimable_slots))
     styled_units = sorted({(cell, label.custom_ink)
                            for label in layout.static_small_labels
                            for cell in static_cells.get(label.source, ())
-                           if label.custom_ink != 1 and cell.strip()
-                           and cell not in VISUAL_ALIAS_SLOTS})
+                           if label.custom_ink != 1 and cell.strip()})
     if len(custom) + len(styled_units) > len(available):
         raise SystemExit(
             f"small-font labels need {len(custom) + len(styled_units)} "
             "private cells; "
-            f"only {len(available)} are blank")
-    small_slots = {" ": 0, **VISUAL_ALIAS_SLOTS,
-                   **dict(zip(custom, available[:len(custom)]))}
+            f"only {len(available)} are writable")
+    small_slots = {" ": 0, **dict(zip(custom, available[:len(custom)]))}
     styled_slots = dict(zip(
         styled_units, available[len(custom):len(custom) + len(styled_units)]))
 
@@ -949,8 +971,7 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
                         f"class {index} ({target!r}) draws {drawn}, not {wanted}")
 
     glyph_codes = {(unit, 1): slot for unit, slot in small_slots.items()
-                   if unit in small_units and unit != " "
-                   and unit not in VISUAL_ALIAS_SLOTS}
+                   if unit in small_units and unit != " "}
     glyph_codes.update(styled_slots)
     small_payload, packed_before, packed_after = _patch_small_font(
         archive, layout, glyph_codes, lang)
@@ -970,6 +991,9 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
         "private_glyphs": len(glyph_codes),
         "glyph_range": ([min(glyph_codes.values()), max(glyph_codes.values())]
                         if glyph_codes else []),
+        "reclaimable_small_font_slots": sorted(layout.small_reclaimable_slots),
+        "reclaimed_small_font_slots": sorted(
+            set(glyph_codes.values()) & layout.small_reclaimable_slots),
         "decoder_hooks": hooks,
         "preserved_small_font_labels": preserved,
         "static_small_font_labels": static_report,

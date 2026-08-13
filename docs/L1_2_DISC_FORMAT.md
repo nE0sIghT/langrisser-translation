@@ -503,13 +503,20 @@ drawing new cells in the blank run does not make a global decoder patch safe.
 
 **The implemented small-font encoding is an atomic codebook, not a slide.**
 The class and character-name pools are resolved and tiled together. Class
-labels may occupy ten cells and character names nine. The deterministic joint
-plan currently needs 94 units in L1 and 95 in L2, including 33 pair units in
-each game. Nine Cyrillic capitals reuse pixel-identical native Latin glyphs
-(`А`, `Е`, `М`, `Н`, `О`, `Р`, `С`, `Т`, `Х`), space uses blank slot `0x00`,
-and the remaining 84 L1 / 85 L2 units are rendered into verified blank cells.
-The build checks the complete blank-slot set and a 64-bit pixel mask for every
-reused occupied glyph before writing the asset.
+labels may occupy ten cells and character names nine. Space uses blank slot
+`0x00`; every target-language unit is rendered from the language pack's 8x8
+font. Native Latin lookalikes are not reused: their palette indices and
+baseline are part of the stored pixels, so a visually similar `C` or `O` can
+have the wrong colour or placement for Russian text.
+
+The verified blank cells are allocated first. If they are exhausted, the
+allocator may use only the release-specific kana cells listed in
+`small_font_reclaimable_slots`. The direct writer inventory, complete fixed-map
+inventory and preserved `オープニング` / `エンディング` paths do not reach
+these cells. The current build reclaims 12 cells in L1 (`41 42 43 46 47 49 4A
+4B 4C 4D 4E 4F`) and 14 in L2 (the same set plus `50 51`). Every other
+occupied native cell remains unchanged. Both the allowed set and the actually
+used subset are emitted in the build report.
 
 The source-byte allocator intersects the converter's free cells with the
 default branch of all three small-font decoders. It excludes the converter's
@@ -542,8 +549,8 @@ The release layout records every decoder site, resume address, direct call
 site, fixed pool region and preserved-label pointer. The build refuses a
 changed instruction signature or direct-call inventory, an intercepted
 codebook byte, a class unit above plane slot 236, an over-capacity pool or
-converter output buffer, a nonblank destination glyph, an altered visual
-alias, or a pool round-trip that reaches the wrong 12x12/8x8 slot. UI and
+converter output buffer, a destination that is neither blank nor explicitly
+reclaimable, or a pool round-trip that reaches the wrong 12x12/8x8 slot. UI and
 small-font payloads are then merged into one `IMG.DAT` repack, bounded by the
 original archive size.
 
@@ -835,21 +842,21 @@ map cannot build.
 Colour is part of the 8x8 glyph pixels, not a property applied to the whole
 label. Native status glyphs use palette index 2 or 14, while ordinary generated
 Cyrillic uses index 1. The release records a `custom_ink` for labels that need
-a colour-specific private glyph; native visual aliases keep their verified
-original pixels. The Russian mapping is `Зона`, `Бонус`, `ОМ`, `ОД`, `УР`,
+a colour-specific private glyph. The same letter therefore receives separate
+cells when it occurs in ordinary white text and in a coloured status label.
+The Russian mapping is `Зона`, `Бонус`, `ОМ`, `ОД`, `УР`,
 `А`, `Т`, `З` and `Щ`. Thus the composed status labels become `АТ`, `ЗЩ`,
 `А+` and `З+`; the isolated `A`/`D` cells become `А`/`З`.
 
 The 12x12 card has a measured ten-cell class field. A `class_names.tsv` row
 may add a third, stricter cell limit when another established renderer clips
 that layout. The observed 8x8 rendering of `Мастер меча` is constrained to
-nine cells and becomes `М|а|с|т|е|р| |ме|ча`, without shortening the displayed
+eight cells and becomes `М|а|ст|ер| |м|е|ча`, without shortening the displayed
 name or changing the ten-cell default for other classes.
 
 The joint class/name cell planner also performs bounded two-for-one pair-set
-reductions. This keeps the translated text unchanged while freeing the four
-private cells needed for green `Д`/`У` and yellow `З`/`Щ`; no occupied native
-glyph is overwritten.
+reductions. This keeps the translated text unchanged while limiting how many
+verified kana cells must be reclaimed after the blank pool is exhausted.
 
 Two earlier readings of these screens were wrong and are withdrawn: that they
 draw `FONT.DAT` at 4/3 scale (the tile font is genuinely 16 x 16, and matching
