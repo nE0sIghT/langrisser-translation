@@ -616,6 +616,8 @@ file and the work in the task list.
   the two engine routes that stayed unsolved.
 - `docs/L1_2_DISC_FORMAT.md`: the Langrisser I & II disc, its script container
   and codec.
+- `docs/L1_SPEAKER_GUIDE.md`: Langrisser I character roles, gender, appearance
+  and voice constraints for speaker-aware Russian proofreading.
 - `docs/L3_DISC_FORMAT.md`: the Langrisser III disc, carried over unverified.
 
 **Across games**
