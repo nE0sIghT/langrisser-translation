@@ -136,6 +136,16 @@
         "0x52", "0x54", "0x55", "0x57", "0x58", "0x59", "0x5A",
         "0x5B", "0x5D", "0x5E", "0x5F"
       ],
+      "battle_small_font": {
+        "asset": 342,
+        "decoder": "0x80055610",
+        "background": 7,
+        "ink": 1,
+        "shadow": 3,
+        "protected_slot_ranges": [
+          ["0x10", "0x1B"], ["0x21", "0x21"], ["0x83", "0x9F"]
+        ]
+      },
       "status_small_font": {
         "ink": 14,
         "scenario": {
@@ -201,6 +211,16 @@
         "0x52", "0x54", "0x55", "0x57", "0x58", "0x59", "0x5A",
         "0x5B", "0x5D", "0x5E", "0x5F"
       ],
+      "battle_small_font": {
+        "asset": 342,
+        "decoder": "0x80053FF8",
+        "background": 7,
+        "ink": 1,
+        "shadow": 3,
+        "protected_slot_ranges": [
+          ["0x10", "0x1B"], ["0x21", "0x21"], ["0x83", "0x9F"]
+        ]
+      },
       "status_small_font": {
         "ink": 14,
         "scenario": {

@@ -90,6 +90,12 @@ class ClassLayout:
     static_small_map_regions: tuple[tuple[int, int], ...]
     small_reclaimable_slots: frozenset[int]
     status_small_font: StatusSmallFont | None
+    battle_small_font_asset: int
+    battle_small_font_decoder: int
+    battle_small_font_protected: frozenset[int]
+    battle_small_font_background: int
+    battle_small_font_ink: int
+    battle_small_font_shadow: int
 
 
 def load_layout(release: ReleasePack, game: str) -> ClassLayout:
@@ -102,6 +108,7 @@ def load_layout(release: ReleasePack, game: str) -> ClassLayout:
     except KeyError as exc:
         raise SystemExit(f"{path}: no executable layout for {game}") from exc
     status_raw = raw.get("status_small_font")
+    battle_raw = raw["battle_small_font"]
     status = None
     if status_raw is not None:
         scenario = status_raw["scenario"]
@@ -167,6 +174,16 @@ def load_layout(release: ReleasePack, game: str) -> ClassLayout:
             _integer(value)
             for value in raw.get("small_font_reclaimable_slots", [])),
         status_small_font=status,
+        battle_small_font_asset=int(battle_raw["asset"]),
+        battle_small_font_decoder=_integer(battle_raw["decoder"]),
+        battle_small_font_protected=frozenset(
+            slot
+            for start, end in battle_raw["protected_slot_ranges"]
+            for slot in range(_integer(start), _integer(end) + 1)
+        ),
+        battle_small_font_background=int(battle_raw["background"]),
+        battle_small_font_ink=int(battle_raw["ink"]),
+        battle_small_font_shadow=int(battle_raw["shadow"]),
     )
 
 
@@ -681,9 +698,14 @@ def _patch_decoder_hooks(out: bytearray, original: bytes, text_address: int,
         raise SystemExit("small-font hook and direct-call inventories disagree")
 
     a3 = [item for item in layout.decoder_hooks if item[3] == 7]
-    a0 = [item for item in layout.decoder_hooks if item[3] == 4]
-    if len(a3) != 1 or len(a0) != 2:
-        raise SystemExit("expected two a0 decoders and one a3 decoder")
+    native_a0 = [item for item in layout.decoder_hooks
+                 if item[0] == layout.battle_small_font_decoder]
+    a0 = [item for item in layout.decoder_hooks
+          if item[3] == 4 and item[0] != layout.battle_small_font_decoder]
+    if len(a3) != 1 or len(a0) != 1 or len(native_a0) != 1:
+        raise SystemExit(
+            "expected one table-backed a0 decoder, one native battle a0 "
+            "decoder and one a3 decoder")
     a3_entry, a3_site, a3_resume, _ = a3[0]
     if a3_site != a3_entry + 0xE0 or a3_resume != a3_entry + 0xEC:
         raise SystemExit("a3 decoder layout no longer matches the inline rewrite")
@@ -743,6 +765,20 @@ def _patch_decoder_hooks(out: bytearray, original: bytes, text_address: int,
         struct.pack_into("<I", out, site_offset,
                          0x0C000000 | ((helper_address >> 2) & 0x03FFFFFF))
 
+    # The battle panel replaces asset #0 at the same VRAM coordinates with its
+    # own atlas. Keep that decoder's native byte-to-slot arithmetic; the target
+    # glyphs are installed in the corresponding slots of the battle atlas.
+    for entry, site, resume, register in native_a0:
+        site_offset = _file_offset(site, text_address)
+        actual, delay = struct.unpack_from("<II", original, site_offset)
+        if (actual, delay) != (EXPECTED_DEFAULT_A0, EXPECTED_A0_DELAY):
+            raise SystemExit(
+                f"battle decoder signature mismatch at {site:#x}: "
+                f"{actual:#010x}/{delay:#010x}")
+        if resume != site + 8 or out[site_offset:site_offset + 8] != \
+                original[site_offset:site_offset + 8]:
+            raise SystemExit(f"battle decoder at {site:#x} was modified")
+
     words = struct.unpack_from(f"<{text_size // 4}I", original, EXE_HEADER)
     actual_calls: dict[int, list[int]] = {entry: [] for entry, _ in layout.decoder_calls}
     for index, word in enumerate(words):
@@ -760,6 +796,7 @@ def _patch_decoder_hooks(out: bytearray, original: bytes, text_address: int,
     return {"table": table - text_address + EXE_HEADER,
             "a0_helper": helper_address,
             "a0_sites": [site for _, site, _, _ in a0],
+            "native_battle_a0": native_a0[0][1],
             "a3_rewrite": [rewrite_address, epilogue_address]}
 
 
@@ -798,11 +835,73 @@ def _native_small_slot(source: int) -> int:
     return source - 0x35
 
 
+def _patch_battle_small_font(
+        archive: bytes, layout: ClassLayout, encoding: dict[str, int],
+        class_units: set[str], lang: LanguagePack,
+        ) -> tuple[bytes, int, int, dict[str, int]]:
+    """Install class tokens in the atlas loaded over asset #0 during combat."""
+    if lang.small_font is None:
+        raise SystemExit(f"{lang.root / 'manifest.json'}: small_font is required")
+    font = ImageFont.truetype(str(lang.small_font), size=lang.small_font_size)
+    _, packed = imgdat.get_asset(archive, layout.battle_small_font_asset)
+    expanded = imgdat.lz_decompress(packed)
+    width, height, _, _ = imgdat.lz_bitmap(expanded)
+    if (width, height) != (128, 88):
+        raise SystemExit(
+            f"battle small-font asset is {width}x{height}, expected 128x88")
+    image = imgdat.lz_bitmap_image(expanded)
+    slots = {unit: _native_small_slot(encoding[unit])
+             for unit in sorted(class_units)}
+    if len(set(slots.values())) != len(slots):
+        raise SystemExit("battle small-font codebook has colliding slots")
+    limit = width // 8 * (height // 8)
+    invalid = {unit: slot for unit, slot in slots.items()
+               if slot >= limit or slot in layout.battle_small_font_protected}
+    if invalid:
+        raise SystemExit(
+            "battle small-font codebook touches unavailable slots: "
+            + ", ".join(f"{unit!r}={slot:#04x}"
+                        for unit, slot in sorted(invalid.items())))
+
+    background = layout.battle_small_font_background
+    ink = layout.battle_small_font_ink
+    shadow = layout.battle_small_font_shadow
+    for unit, slot in slots.items():
+        x, y = (slot & 0x0F) * 8, (slot >> 4) * 8
+        mask = _small_glyph(unit, font, 1)
+        glyph = Image.new("P", (8, 8), background)
+        mp = mask.load()
+        gp = glyph.load()
+        # Native combat labels use a one-pixel lower-right shadow. Draw it
+        # first so touching strokes remain foreground, not shadow.
+        for yy in range(8):
+            for xx in range(8):
+                if mp[xx, yy] and xx + 1 < 8 and yy + 1 < 8:
+                    gp[xx + 1, yy + 1] = shadow
+        for yy in range(8):
+            for xx in range(8):
+                if mp[xx, yy]:
+                    gp[xx, yy] = ink
+        image.paste(glyph, (x, y))
+        written = image.crop((x, y, x + 8, y + 8))
+        allowed = {background} if not unit.strip() else {background, ink, shadow}
+        if set(written.getdata()) - allowed:
+            raise SystemExit(
+                f"battle glyph {unit!r} has unexpected palette indices")
+
+    rebuilt = imgdat.lz_replace_pixels(
+        expanded, imgdat.lz_bitmap_pixels(image, width, height))
+    payload = imgdat.lz_compress(rebuilt)
+    if imgdat.lz_decompress(payload) != rebuilt:
+        raise SystemExit("battle small-font asset failed compression round-trip")
+    return payload, len(packed), len(payload), slots
+
+
 def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
                  lang: LanguagePack, assignments: Path,
                  static_labels: dict[str, str] | None = None,
                  status_labels: dict[str, str] | None = None,
-                 ) -> tuple[bytes, bytes, dict[str, object]]:
+                 ) -> tuple[bytes, dict[int, bytes], dict[str, object]]:
     """Translate class/name pools and every established renderer atomically."""
     from langrisser import l12_class_plane as plane
 
@@ -831,11 +930,29 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
                if byte not in layout.small_intercepted
                and byte not in preserved_bytes]
     units = sorted(plan.units)
+    class_units = {
+        unit for cells in plan.class_cells.values() for unit in cells
+    }
     if len(units) > len(sources):
         raise SystemExit(
             f"labels need {len(units)} source bytes; only {len(sources)} are "
             "safe in both converter and small-font decoders")
-    encoding = dict(zip(units, sources))
+    battle_sources = [
+        source for source in sources
+        if _native_small_slot(source) not in layout.battle_small_font_protected
+    ]
+    if len(class_units) > len(battle_sources):
+        raise SystemExit(
+            f"class labels need {len(class_units)} battle-safe source bytes; "
+            f"only {len(battle_sources)} are available")
+    # Class tokens must also survive the native decoder used after combat has
+    # replaced asset #0 with asset #342. Name-only tokens never reach it and
+    # may use the source bytes whose native slots hold digits or panel chrome.
+    encoding = dict(zip(sorted(class_units), battle_sources))
+    remaining_sources = [source for source in sources
+                         if source not in set(encoding.values())]
+    remaining_units = sorted(set(units) - class_units)
+    encoding.update(zip(remaining_units, remaining_sources))
 
     slots = plane.read_slots(assignments)
     missing_slots = sorted(set(cell for cells in plan.class_cells.values()
@@ -1065,7 +1182,6 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
     _repoint(out, layout.pointer_table, plan.class_targets, class_locations)
     _repoint(out, layout.name_pointer_table, plan.name_targets, name_locations)
 
-    class_units = {unit for cells in plan.class_cells.values() for unit in cells}
     for unit, source in encoding.items():
         offset = converter.cell_offset(source, text_address)
         low = out[offset]
@@ -1161,6 +1277,12 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
         })
     small_payload, packed_before, packed_after = _patch_small_font(
         archive, layout, glyph_codes, lang)
+    battle_payload, battle_before, battle_after, battle_slots = \
+        _patch_battle_small_font(
+            archive, layout, encoding, class_units, lang)
+    for unit in class_units:
+        if battle_slots[unit] != _native_small_slot(encoding[unit]):
+            raise SystemExit(f"battle small-font lookup failed for {unit!r}")
     report = {
         "class_pointer_table": layout.pointer_table,
         "class_records": layout.pointer_count,
@@ -1187,5 +1309,16 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
         "small_font_asset": layout.small_font_asset,
         "small_font_packed_before": packed_before,
         "small_font_packed_after": packed_after,
+        "battle_small_font_asset": layout.battle_small_font_asset,
+        "battle_small_font_decoder": layout.battle_small_font_decoder,
+        "battle_small_font_glyphs": len(battle_slots),
+        "battle_small_font_slots": sorted(battle_slots.values()),
+        "battle_small_font_protected_slots": sorted(
+            layout.battle_small_font_protected),
+        "battle_small_font_packed_before": battle_before,
+        "battle_small_font_packed_after": battle_after,
     }
-    return bytes(out), small_payload, report
+    return bytes(out), {
+        layout.small_font_asset: small_payload,
+        layout.battle_small_font_asset: battle_payload,
+    }, report

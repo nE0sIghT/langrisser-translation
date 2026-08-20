@@ -539,12 +539,16 @@ the same pool and end somewhere else:
 | --- | --- |
 | `0x80045618` -> `0x800454c4` | the small font, IMG asset `#0` |
 | `0x8002f31c` -> `0x8001b9e0` | the small font as well, via a different decoder |
-| `0x80055850` -> `0x80055610` | the small font too, copied out with `StoreImage`/`LoadImage` rather than drawn |
+| `0x80055850` -> `0x80055610` | combat atlas `#342`, copied out with `StoreImage`/`LoadImage` rather than drawn |
 | `0x800395c0` -> `0x80033640` | the plane again: the name is spliced into a script message behind control byte 8 |
 
-The small font is IMG asset `#0`, a 128x128 grid of 256 8x8 glyphs whose slots
-`0xAE..0xFF` are blank in both games. All three paths reach it, but **through
-three separate decoders**, and a translation has to satisfy every one of them:
+The ordinary small font is IMG asset `#0`, a 128x128 grid of 256 8x8 glyphs
+whose slots `0xAE..0xFF` are blank in both games. The first and third paths
+reach it through separate decoders. The combat setup is different:
+`0x80046380` uploads 128x88 asset `#342` at exactly the same VRAM origin
+`(0x300, 0)`, replacing asset `#0` before `0x80055610` copies class names into
+the status panel. Thus the second decoder reads a different atlas even though
+its source coordinates are identical:
 
 | Reached by | L1 | L2 | Shape |
 | --- | --- | --- | --- |
@@ -594,19 +598,30 @@ used subset are emitted in the build report.
 The source-byte allocator intersects the converter's free cells with the
 default branch of all three small-font decoders. It excludes the converter's
 live `0x74..0x83` data, release-specific decoder interceptions, and every byte
-used by the preserved native `オープニング` / `エンディング` labels.
+used by the preserved native `オープニング` / `エンディング` labels. Class
+tokens are assigned first, and their native `byte - 0x35` results must avoid
+the combat atlas slots used by digits, `+`/`-`, `%` and the strength bars.
+Name-only tokens may use those source bytes because they never reach the combat
+decoder.
 Each converter-table entry assigned to the codebook carries two values: the
 low byte is the 12x12 `FONT.DAT` slot and the high byte is the 8x8 asset-`#0`
 slot. The large converter's indexed `lhu` is changed to `lbu`, so it consumes
 only the low byte. All class units are therefore allocated to plane slots
 `0..236`; the high byte cannot affect their script code.
 
-The two `$a0` small-font decoders replace their default subtraction with a
+The first `$a0` small-font decoder replaces its default subtraction with a
 `jal` to a helper built inside the rewritten `$a3` decoder. The helper indexes
 `table + source * 2 + 1` and returns the high byte. The `$a3` decoder itself is
 replaced in place by one loop that performs the same high-byte lookup and calls
-its original writer. No new code is placed outside the original decoder
-functions, and no writable executable tail is used.
+its original writer. The combat `$a0` decoder remains native; matching target
+glyphs are written to the `byte - 0x35` slots of asset `#342`. No new code is
+placed outside the original decoder functions, and no writable executable tail
+is used.
+
+L1 runtime confirmed this split-atlas design on the combat panel: native
+`パイレーツ` / `パイク` became `Пират` / `Пикинер` instead of sampling
+unrelated rectangles from asset `#342`. The protected digit, sign, percentage
+and strength-bar slots remained intact.
 
 The first implementation incorrectly treated a zero-filled EXE tail as a code
 cave. A runtime RAM dump captured after the hire card froze proved that
@@ -772,6 +787,24 @@ the native coloured `C`, `E` and `A` cells for the identical Cyrillic shapes
 against release data before writing. IMG asset `#3` is unrelated to this
 status row and must not be patched for either label.
 
+**The combat status panel is a different renderer and a different source.**
+The lower panel shown during a combat animation is cached in VRAM and drawn as
+two 128x104 sprites. In L1, `0x80046380` uploads IMG assets `#334` and `#335`
+as the frame halves. Assets `#337` and `#338` hold the fixed `HP`, `AT`, `DF`
+and `地形` labels split at the same 128-pixel boundary. The engine overwrites
+the first eight pixels of the `地形` row with the current terrain icon, leaving
+24 pixels for its translated caption. During a magic attack,
+`0x80047a64` uploads `#339` and `#340` over the first sixteen rows, replacing
+`HP` with `魔法`. `0x80055b44` then samples the two halves from the 4bpp page at
+VRAM `0x2e0,0x100`.
+
+The spell name is not part of those bitmaps. `0x80047a64` resolves SCEN part 0
+record `spell_id + 0x11`, typesets it to the 12x12 plane at `0x380,0`, and the
+combat panel samples that plane separately. This is why a translated spell can
+appear beside native fixed labels. It also proves that neither the asset-`#0`
+writer `0x8001b9e0` nor `FIGHT.DAT` supplies the labels. Assets `#334..#340`
+used here are byte-identical between the shipped L1 and L2 IMG archives.
+
 **The main-menu save-list screen uses the same tile font through `MAP.DAT`.**
 This is the screen opened through `Загрузка` (`LOAD`) in the main menu, not a
 pre-battle or scenario-loading screen. `LANG1.EXE` does hold
@@ -801,12 +834,17 @@ u16 tiles[width_in_tiles * height_in_tiles]
 Tile-font characters occupy aligned 2 x 2 groups. For character code `c`, the
 four entries are `0x100 + c*4` through `0x103 + c*4`, in row-major order.
 Entry 3 is an 18 x 2 tilemap containing the nine characters
-`データがありません`; entry 7 is an 8 x 2 tilemap containing `LOAD`.
-`langrisser.l12_map` rebuilds the offset directory after recompression and
-refuses output larger than the original file. The standard build patches both
-entries through the common UI-cell allocator and injects a fixed-size
-`MAP.DAT` for each game. Runtime verification in L1 confirmed `Загрузка` and
-all four `Пусто` rows.
+`データがありません`; entry 7 is an 8 x 2 tilemap containing `LOAD`; entry 13
+is a 17 x 2 tilemap whose six aligned character cells contain `面の続きから`. The
+load-list producer prepends the
+save-slot number to entry 13, so the visible original line is, for example,
+`1面の続きから`. The similar EXE literal `の続き` belongs to another path and
+does not translate this row. `langrisser.l12_map` rebuilds the offset directory
+after recompression and refuses output larger than the original file. The
+standard build patches these entries through the common UI-cell allocator and
+injects a fixed-size `MAP.DAT` for each game. Runtime verification in L1
+confirmed `Загрузка` and all four `Пусто` rows; entry 13 is translated as
+`Продолжить` and remains a runtime check.
 
 `0x8001c248(surface, x, y, code)` expands one character code into the four
 8 x 8 tiles at `code * 4 + 0x100`; four tiles in a row of the texture unfold
@@ -898,6 +936,14 @@ Runtime verification in L1 confirmed the code-built pre-battle and shop UI:
 the commander heading renders as `Отряд`, the shop heading as `Вещи`, and the
 hire confirmation as `OK`.
 
+Generated phrase references are forbidden in translated speaker-name records.
+The name renderer switches to the plate colour while expanding a phrase but
+does not restore that colour before drawing a direct suffix. Compressing
+`Командир империи` as a phrase-backed `Команд` plus an inline `ир империи`
+therefore rendered the two parts in different colours. `l12_phrases` keeps the
+entire name part inline and rejects an explicitly authored phrase reference in
+that part.
+
 The unit-card captions are a separate fixed representation. They are not byte
 strings and do not pass through any of the three small-font decoders. The
 executables hold arrays of little-endian `u16` values, one direct asset-`#0`
@@ -962,6 +1008,15 @@ For the five `歩兵` records, Russian `Пехота` is encoded as two explicit
 12x12 units, `Пех|ота`. Triple units use a compact three-glyph renderer and
 are reserved by the common font-slot planner. Other occurrences of `Пехота`
 continue to use normal singles and pairs, so dialogue typography is unchanged.
+At three pixels wide, nearest-neighbour reduction removes the crossing strokes
+of Terminus `х`; the compact renderer therefore supplies its measured 3x6 form
+directly instead of treating that broken reduction as font data.
+
+Vertical corrections belong to the character that needs them, not its whole
+cell. In particular the source font's ellipsis is moved down inside a pair,
+while the adjacent character stays on the normal baseline. Moving the entire
+tile made `Идёт запись…` encode its final `ь…` with a dropped soft sign and
+made `А-а…!` drop the lowercase `а`.
 
 All-caps objectives are compact but uniform. The Russian packs reserve the
 boundary pairs needed to tile `×УСЛОВИЯ ПОРАЖЕНИЯ` as

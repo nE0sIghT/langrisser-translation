@@ -64,6 +64,16 @@ REDRAWN_GLYPHS = {
         "#....", ".####", ".....", ".....",
     ),
 }
+COMPACT_TRIPLE_GLYPHS = {
+    # Nearest-neighbour shrinking destroys the crossing strokes of Terminus
+    # Cyrillic ha at three pixels. Keep a symmetric 3x6 form for compact
+    # three-letter cells such as `Пех`.
+    "х": (
+        "...", "...", "...", "...",
+        "#.#", "#.#", ".#.", ".#.",
+        "#.#", "#.#", "...", "...",
+    ),
+}
 # A pair has two five-pixel ink areas plus one leading guard column per
 # half-cell. Terminus only exceeds that width for these Cyrillic forms; Omega
 # comes from the wider symbol fallback. Singles retain their original width.
@@ -288,6 +298,15 @@ def render_tile(
     if len(text) == 3:
         img = Image.new("L", (GLYPH_W, GLYPH_H), 255)
         for k, ch in enumerate(text):
+            compact = COMPACT_TRIPLE_GLYPHS.get(ch)
+            if compact:
+                draw = ImageDraw.Draw(img)
+                x = (1, 5, 8)[k]
+                for y, row in enumerate(compact):
+                    for dx, value in enumerate(row):
+                        if value == "#":
+                            draw.point((x + dx, y), fill=0)
+                continue
             font = next((f for f in fonts if font_has(f, ch)), fonts[0])
             source = Image.new("L", (GLYPH_W, GLYPH_H), 255)
             draw = ImageDraw.Draw(source)
@@ -336,9 +355,10 @@ def render_tile(
         x = k * 6
         if len(text) == 2 and text[0] == " " and k == 1:
             x = LEADING_SPACE_X
-        d.text((x - bbox[0], BASELINE_ROW - ascent), ch, font=font, fill=0)
-    if "…" in text:
-        img = shift_image_down(img, 3)
+        # The font's ellipsis sits too high. Move that mark alone: shifting
+        # the whole tile also drops its paired letter (`ь…`, `а…`).
+        y = BASELINE_ROW - ascent + (3 if ch == "…" else 0)
+        d.text((x - bbox[0], y), ch, font=font, fill=0)
     img = img.point(lambda v: 0 if v < 140 else 255)
     img = add_left_guard(img, text)
     px = img.load()

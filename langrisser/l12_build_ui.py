@@ -555,11 +555,16 @@ def main() -> None:
     # payload into this archive's one and only repack.
     class_report = {"translated": False, "reason": "no --assignments given"}
     if args.assignments:
-        patched_exe, small_payload, class_report = patch_labels(
+        patched_exe, class_payloads, class_report = patch_labels(
             bytes(out), archive, release, game.code, lang,
             Path(args.assignments), small_values, status_values)
         out = bytearray(patched_exe)
-        payloads[int(class_report["small_font_asset"])] = small_payload
+        overlap = set(payloads) & set(class_payloads)
+        if overlap:
+            raise SystemExit(
+                "class font assets overlap ordinary UI assets: "
+                + ", ".join(map(str, sorted(overlap))))
+        payloads.update(class_payloads)
     elif status_values:
         raise SystemExit("status labels require --assignments for shared "
                          "small-font allocation")

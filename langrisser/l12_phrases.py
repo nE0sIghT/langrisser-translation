@@ -165,6 +165,17 @@ def rebuild(chunk, records: dict[tuple[int, int], str], writer: Writer,
               if key in fixed_cells else writer.encoded_units(text))
         for key, text in records.items()
     }
+    # The name renderer changes colour while expanding a phrase and does not
+    # restore it before drawing the direct tail. Keep speaker plates entirely
+    # inline so one translated name cannot render in mixed colours.
+    for key, units in encoded.items():
+        if key[0] != chunk.name_part:
+            continue
+        raw = b"".join(unit for unit, _compressible in units)
+        if any(phrase_refs(raw)):
+            raise ValueError(
+                f"name record {key} must not contain a phrase reference")
+        encoded[key] = [(unit, False) for unit, _compressible in units]
     original_records = {key: b"".join(raw for raw, _compressible in units)
                         for key, units in encoded.items()}
     # An explicitly authored <phrase:N> is a real dependency too. It belongs
