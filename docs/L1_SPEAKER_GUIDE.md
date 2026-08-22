@@ -101,7 +101,7 @@ nature.
 
 | Speaker | Gender / age | Role or status | Appearance in classic wiki art | Character and voice constraint | Sources |
 | --- | --- | --- | --- | --- | --- |
-| Луширис / Lushiris (`ルシリス`) | Female; goddess, age not applicable | Goddess of Light; source of the opening quiz | Long teal-haired goddess in ceremonial attire | Benevolent, serene and formal; values peace and stability. Female grammar is mandatory. Tutorial clarity must not erase the divine framing of the quiz. | [LW](https://www.langrisser.wiki/wiki/Lushiris), [Fandom](https://langrisser.fandom.com/wiki/Lushiris) |
+| Луширис / Lushiris (`ルシリス`) | Female; goddess, age not applicable; youthful appearance | Goddess of Light; source of the opening quiz | Young-looking, long teal-haired goddess in ceremonial attire | Benevolent, serene and formally polite; values peace and stability. Her JP uses ordinary polite speech, not an elderly or pseudo-archaic register. Female grammar is mandatory. Tutorial clarity must not erase the divine framing of the quiz. | [LW](https://www.langrisser.wiki/wiki/Lushiris), [Fandom](https://langrisser.fandom.com/wiki/Lushiris) |
 
 ## Wiki coverage gaps in the PS1 script
 
