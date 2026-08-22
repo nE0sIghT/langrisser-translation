@@ -27,6 +27,26 @@ The useful editorial field for “who the character is” is **role/status**:
 social position, office, military rank, religious function, or supernatural
 nature.
 
+## Tone policy
+
+- Proofreading first corrects every divergence from the Japanese original.
+  Literary polish and character voice may not remove, add, or alter meaning.
+- Fantasy setting does not justify blanket pseudo-archaic Russian. Older words
+  and turns of phrase are speaker traits, not the default narrative register.
+- An elderly king, sage, priest, or veteran may naturally use measured and
+  older vocabulary. For example, `лета` can fit Illzach or another elderly
+  dignitary when the JP line and context support that register.
+- Young characters normally use natural neutral literary Russian. Words such
+  as `лета` sound misplaced in their speech unless the Japanese deliberately
+  makes the line archaic, ritual, or quoted.
+- Status and situation modify age but do not replace it. A young prince may be
+  formal while commanding, and a young priestess may be ceremonial in prayer,
+  without sounding elderly. Conversely, an old soldier need not speak like a
+  court chronicler.
+- When accuracy and a more decorative formulation conflict, preserve the exact
+  JP meaning. When both are accurate, prefer the wording that best matches the
+  attributed speaker.
+
 ## Baldea and allies
 
 | Speaker | Gender / age | Role or status | Appearance in classic wiki art | Character and voice constraint | Sources |
@@ -114,4 +134,3 @@ For these speakers, infer only what the JP scene proves: faction, immediate
 role, number, gender when grammatically or visually explicit, and emotional
 state. Never assign a named character merely to make a dialogue exchange read
 more smoothly.
-
