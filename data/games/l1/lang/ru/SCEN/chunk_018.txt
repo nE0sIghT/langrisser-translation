@@ -56,4 +56,4 @@
 3	<blank>・разбить Николиса
 
 # part 7  1 strings
-0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank><blank>「<blank>Подземный храм<blank>」<wait><page><blank>Чтобы задержать врага, Ланс<line>предпринял отчаянную атаку.<wait><page><blank>Чтобы его жизнь не пропала<line>даром, Ледин ворвался в<line>подземный храм.<wait><page><blank>Но там уже поджидал Николис,<line>посланник тьмы. Он расположил<line>войско так, чтобы окружить отряд.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・разбить Николиса<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・гибель Ледина<wait><page>
+0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank><blank>「<blank>Подземный храм<blank>」<wait><page><blank>Чтобы задержать врага, Ланс<line>предпринял отчаянную атаку.<wait><page><blank>Чтобы его жизнь не пропала<line>даром, Ледин ворвался в подземный<line>храм.<wait><page><blank>Но там уже поджидал Николис,<line>посланник тьмы. Он расположил<line>войско так, чтобы окружить отряд.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・разбить Николиса<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・гибель Ледина<wait><page>

@@ -70,4 +70,4 @@
 5	<blank>・разбить всех врагов
 
 # part 7  1 strings
-0	<blank><line><blank><blank>СЦЕНАРИЙ-０<number><line><blank><blank><blank>「<blank>Лес мертвецов<blank>」<wait><page><blank>Разбойники отбиты. И тут перед<line>Лединым явилась Нарм из<line>королевской гвардии,<wait><page>принеся весть: замок Балдея пал.<wait><page><blank>Чтобы вернуться в Балдею, Ледин<line>решил пройти через Лес<line>мертвецов, где бродят слизни.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・Ледин продержится １６ ходов<line><blank>・разбить всех врагов<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・гибель Ледина<wait><page>
+0	<blank><line><blank><blank>СЦЕНАРИЙ-０<number><line><blank><blank><blank>「<blank>Лес мертвецов<blank>」<wait><page><blank>Разбойники отбиты. И тут перед<line>Лединым явилась Нарм из<line>королевской гвардии,<wait><page>принеся весть: замок Балдея пал.<wait><page><blank>Чтобы вернуться в Балдею, Ледин<line>решил пройти через Лес мертвецов,<line>где бродят слизни.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・Ледин продержится １６ ходов<line><blank>・разбить всех врагов<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・гибель Ледина<wait><page>
