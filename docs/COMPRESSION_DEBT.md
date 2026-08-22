@@ -104,7 +104,7 @@ script substitutes at runtime, cost the line something the Japanese said.
 | RU-002 | L1 scenario 2, `chunk_001.txt` | part 6 `3`, `4` | The gate is "the upper-left gate of the map"; the panel says "the gate at the top left". |
 | RU-003 | L1 scenario 4, `chunk_003.txt` | part 6 `3` | Closed 2026-08-22. Restored the survival condition as "Ledin holds out for 16 turns". |
 | RU-004 | L1 scenario 5, `chunk_004.txt` | part 6 `3`, card | Closed 2026-08-22. Restored the complete "defeat the Black Knight Lance" objective in both the panel and scenario card. |
-| RU-005 | L1 scenario 6, `chunk_005.txt` | part 6 `3`, card | `占領軍司令ゼルドの撃破` lost "commander of the occupying army". |
+| RU-005 | L1 scenario 6, `chunk_005.txt` | part 6 `3`, card | Closed 2026-08-22. Restored Xeld's role as the leader of the occupying forces in both the panel and scenario card. |
 | RU-006 | L1 scenario 11, `chunk_010.txt` | part 6 `3`, `4` | `最上階の階段` — "the staircase to the top floor" became "the staircase up". |
 | RU-007 | L1 scenarios 14, 15, `chunk_013.txt`, `chunk_014.txt` | part 6 `6` | `ＮＰＣの全滅` says NPC, which is the game talking about itself. The panel says "all the townsfolk", which is what those NPCs are in both scenarios. |
 | RU-008 | L2 scenario 2, `chunk_001.txt` | part 7 `0` | The card's last page names Riana once in Japanese and the Russian wanted her twice for the sentence to read naturally; the second mention was dropped to keep the reference sequence. |
