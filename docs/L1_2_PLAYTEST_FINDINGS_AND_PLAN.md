@@ -391,6 +391,18 @@ the standard PPF remains unchanged. Next: complete the producer inventory,
 translate complete MAP labels and prove which native cells their replacements
 release. The other consumers in issue 8 and the other plan steps remain open.
 
+Committed fixes: `9c7724c` covers MAP origins; `0840485` protects untranslated
+MAP codes. The UI report now records every MAP run's coordinates, codes,
+source, target and translated/preserved status, including when allocation
+fails. Both failure reports were checked: 16 runs, 62 cells, and every preserved
+MAP code included in the reserved set. Reports are under
+`work/l1-2/playtest-20260920/ui-check/`.
+
+Additional uncovered MAP messages include corrupted data (entry 2) and save
+failure (entry 12). Entry 6 is a three-cell fragment and needs its surrounding
+screen composition established before translation. Preserved status is a
+coverage fact, not editorial approval to leave a label untranslated.
+
 ### Execution order
 
 1. **Freeze evidence and complete the remaining runtime attribution.** Preserve
@@ -453,7 +465,7 @@ an internal singleton spacing discontinuity; authored editorial defects; and
 the absence of an FMV subtitle build stage.
 
 Still open: the precise runtime damage to the final quiz letter; complete
-caller-to-record bindings and usable heights; L2's verified renderer dimensions
+caller-to-record bindings and usable heights; remaining L2 renderer contracts
 and producer addresses; reusable insult recipient sets; movie-to-game bindings,
 transcripts/timing and a proven subtitle implementation. These are explicit
 investigation tasks, not confirmed fixes or reasons to patch individual lines.

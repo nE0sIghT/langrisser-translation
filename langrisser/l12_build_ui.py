@@ -443,11 +443,27 @@ def main() -> None:
     reserved_codes.update(
         code for source, value in zip(map_strings, map_values)
         if value is None for code in source.codes)
-    assignment, wanted, released, blank = plan_codes(pack, charmap, strings,
+    map_coverage = [
+        {"entry": source.entry, "x": source.x, "y": source.y,
+         "codes": list(source.codes), "source": decode(source.codes, charmap),
+         "target": value,
+         "status": "translated" if value is not None else "preserved"}
+        for source, value in zip(map_strings, map_values)
+    ]
+    try:
+        assignment, wanted, released, blank = plan_codes(pack, charmap, strings,
                                                      data, t_addr, map_values,
                                                      patch_values.values(),
                                                      reclaim_codes,
                                                      reserved_codes)
+    except SystemExit as exc:
+        if args.report:
+            Path(args.report).write_text(json.dumps({
+                "game": game.code, "status": "allocation_failed",
+                "error": str(exc), "map_coverage": map_coverage,
+                "reserved_codes": sorted(reserved_codes),
+            }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        raise
     out = bytearray(data)
     written = 0
     for source in strings:
@@ -589,6 +605,7 @@ def main() -> None:
         scan_released = [c for c in released if c not in reclaim_codes]
         report = {
             "game": game.code,
+            "map_coverage": map_coverage,
             "large_ui": {
                 "translated_strings": written,
                 "fixed_code_labels": len(fixed_values),
