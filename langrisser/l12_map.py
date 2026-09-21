@@ -62,8 +62,8 @@ def encode_tilemap(width: int, height: int, tiles: list[int]) -> bytes:
 
 def character_at(tiles: list[int], width: int, height: int,
                  x: int, y: int, limit: int) -> int | None:
-    """Decode one aligned 2x2 tile block, rejecting decorative tile groups."""
-    if x + 1 >= width or y + 1 >= height:
+    """Decode one 2x2 tile block at any origin, rejecting decorative groups."""
+    if x < 0 or y < 0 or x + 1 >= width or y + 1 >= height:
         return None
     first = tiles[y * width + x]
     delta = first - TILE_BASE
@@ -86,20 +86,28 @@ def harvest(data: bytes, limit: int, min_length: int = 2) -> list[MapString]:
         if not payload:
             continue
         width, height, tiles = decode_tilemap(payload)
-        for y in range(0, height - 1, 2):
-            run_x = 0
-            run: list[int] = []
-            for x in range(0, width + 1, 2):
-                code = (character_at(tiles, width, height, x, y, limit)
-                        if x < width else None)
-                if code is not None:
-                    if not run:
-                        run_x = x
-                    run.append(code)
+        cells: dict[tuple[int, int], int] = {}
+        occupied: set[tuple[int, int]] = set()
+        for y in range(height - 1):
+            for x in range(width - 1):
+                code = character_at(tiles, width, height, x, y, limit)
+                if code is None:
                     continue
-                if len(run) >= min_length:
-                    found.append(MapString(entry, run_x, y, tuple(run)))
-                run = []
+                footprint = {(x + dx, y + dy) for dx in (0, 1) for dy in (0, 1)}
+                if occupied & footprint:
+                    raise ValueError(f"overlapping MAP characters in entry {entry} at {x},{y}")
+                occupied.update(footprint)
+                cells[x, y] = code
+        for x, y in cells:
+            if (x - 2, y) in cells:
+                continue
+            run: list[int] = []
+            cursor = x
+            while (cursor, y) in cells:
+                run.append(cells[cursor, y])
+                cursor += 2
+            if len(run) >= min_length:
+                found.append(MapString(entry, x, y, tuple(run)))
     return found
 
 
