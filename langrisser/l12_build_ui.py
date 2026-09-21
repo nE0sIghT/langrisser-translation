@@ -355,13 +355,15 @@ def plan_codes(pack: dict[str, str], charmap: dict[int, str],
     kept.update(c for c, ch in charmap.items() if ch.isascii())
     kept.update({0, SPACE_CODE})
     kept.update(reserved_codes)
+    blank = [c for c in blank if c not in kept]
     released = [c for c in sorted(charmap) if c not in kept]
     free = blank + released
     if len(wanted) > len(free):
         raise SystemExit(
             f"{len(wanted)} cells need a character code; {len(blank)} cells are "
             f"blank and {len(released)} are released by this pack - "
-            f"{len(free)} in all. Shorten or drop strings in ui_strings.tsv")
+            f"{len(free)} in all. Resolve native-glyph ownership before "
+            "reclaiming additional cells; untranslated consumers remain reserved.")
     return {cell: free[i] for i, cell in enumerate(wanted)}, wanted, released, blank
 
 
@@ -419,7 +421,7 @@ def main() -> None:
     if args.map_dat and not map_src.is_file():
         raise SystemExit(f"MAP.DAT not found: {map_src}")
     map_data = map_src.read_bytes() if map_src.is_file() else None
-    map_strings = (l12_map.harvest(map_data, max(charmap))
+    map_strings = (l12_map.harvest(map_data, max(charmap), min_length=1)
                    if map_data is not None else [])
     map_values = [translated_value(pack, decode(s.codes, charmap))
                   for s in map_strings]
@@ -438,6 +440,9 @@ def main() -> None:
         int(code) for source in fixed_values
         for code in producers[source]["source_codes"]
     }
+    reserved_codes.update(
+        code for source, value in zip(map_strings, map_values)
+        if value is None for code in source.codes)
     assignment, wanted, released, blank = plan_codes(pack, charmap, strings,
                                                      data, t_addr, map_values,
                                                      patch_values.values(),
