@@ -221,6 +221,12 @@ that expands the actual EXE-prefix-plus-SCEN message with the shipped font.
 
 ### 8. SAVE heading and corrupted bottom option — two confirmed coverage gaps
 
+SAVE heading implementation (2026-09-22): both packs now translate its four
+cells. Isolated UI builds pass; all four cells were reconstructed from the
+output MAP codes and output IMG tiles and compared to the intended glyphs.
+L1 reuses existing cells; L2 allocates one additional cell and retains one
+spare. Runtime acceptance and the remaining save/load messages are open.
+
 State 2 shows the untranslated SAVE heading and a mixed-script bottom option.
 Both come from MAP.DAT's tile font, not the SCEN text plane:
 
