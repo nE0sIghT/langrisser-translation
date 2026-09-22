@@ -340,7 +340,7 @@ progress; the existing PPF has not been rebuilt or accepted as a fix.
 | Step | Status | Evidence and remaining work |
 | --- | --- | --- |
 | 1. Evidence and renderer contracts | IN PROGRESS | SHA-256 and sizes of 40 source/build/state files preserved in `work/l1-2/playtest-20260920/baseline-sha256.json`. L2 dialogue and briefing spans verified below. Quiz capture, recipient dispatch and complete cursor/height contracts remain open. |
-| 2. Ownership and allocation | IN PROGRESS | MAP scan now covers every origin and reserves untranslated consumers, including isolated cells. L1 UI allocation exposes a four-cell deficit; complete external-consumer inventory remains open. |
+| 2. Ownership and allocation | IN PROGRESS | MAP scan covers every origin and reserves untranslated consumers. Reusing fixed target glyphs resolves the exposed allocation deficit. Complete external-consumer inventory remains open. |
 | 3. Layout and composition | PENDING | Requires consumer contracts and actual converter widths. |
 | 4. Corpus reflow and typography | PENDING | Requires the corrected shared allocation and layout. |
 | 5. Contextual editorial review | PENDING | Earlier proofreading is not runtime/context acceptance. |
@@ -402,6 +402,17 @@ Additional uncovered MAP messages include corrupted data (entry 2) and save
 failure (entry 12). Entry 6 is a three-cell fragment and needs its surrounding
 screen composition established before translation. Preserved status is a
 coverage fact, not editorial approval to leave a label untranslated.
+
+Allocation follow-up (2026-09-22): four target tiles already drawn by the
+fixed-label producers were unnecessarily duplicated by ordinary strings.
+The allocator now reuses their reserved codes: 1, 10, 11 and 12. Code 0 is
+excluded because it terminates strings. Conflicting fixed-cell definitions
+are rejected. Both isolated UI builds pass with this reuse (L1: zero spare
+cells; L2: two). All 33 preserved MAP glyphs match their source pixels
+byte-for-byte. EXE/MAP lengths remain unchanged; compressed IMG outputs
+shrink from 439404 to 437948 and from 600072 to 598932 bytes respectively.
+This removes the allocator blocker without releasing any additional native
+glyphs; missing translations and full consumer coverage remain open.
 
 #### Step 2: native plane symbols
 

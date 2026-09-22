@@ -283,7 +283,8 @@ def listed_codes(data: bytes) -> set[int]:
 def plan_codes(pack: dict[str, str], charmap: dict[int, str],
                strings, data: bytes, t_addr: int,
                extra_values=(), patch_values=(),
-               reclaim_codes=frozenset(), reserved_codes=frozenset()
+               reclaim_codes=frozenset(), reserved_codes=frozenset(),
+               fixed_cells=None
                ) -> tuple[dict[str, int], list[str], list[int], list[int]]:
     """Assign a character code to every cell of Russian the pack asks for."""
     wanted: list[str] = []
@@ -358,13 +359,20 @@ def plan_codes(pack: dict[str, str], charmap: dict[int, str],
     blank = [c for c in blank if c not in kept]
     released = [c for c in sorted(charmap) if c not in kept]
     free = blank + released
-    if len(wanted) > len(free):
+    fixed_cells = fixed_cells or {}
+    if any(code not in reserved_codes or code in (0, SPACE_CODE)
+           for code in fixed_cells.values()):
+        raise ValueError("reused fixed cells must be reserved non-terminator codes")
+    pending = [cell for cell in wanted if cell not in fixed_cells]
+    if len(pending) > len(free):
         raise SystemExit(
-            f"{len(wanted)} cells need a character code; {len(blank)} cells are "
+            f"{len(pending)} cells need a character code; {len(blank)} cells are "
             f"blank and {len(released)} are released by this pack - "
             f"{len(free)} in all. Resolve native-glyph ownership before "
             "reclaiming additional cells; untranslated consumers remain reserved.")
-    return {cell: free[i] for i, cell in enumerate(wanted)}, wanted, released, blank
+    assignment = {cell: fixed_cells[cell] for cell in wanted if cell in fixed_cells}
+    assignment.update(zip(pending, free))
+    return assignment, wanted, released, blank
 
 
 def main() -> None:
@@ -443,6 +451,16 @@ def main() -> None:
     reserved_codes.update(
         code for source, value in zip(map_strings, map_values)
         if value is None for code in source.codes)
+    fixed_cells: dict[str, int] = {}
+    fixed_by_code: dict[int, str] = {}
+    for source, value in fixed_values.items():
+        for code, cell in zip(producers[source]["source_codes"], cells_of(value)):
+            code = int(code)
+            if code in fixed_by_code and fixed_by_code[code] != cell:
+                raise SystemExit(f"fixed UI glyph {code:#x} has two translations")
+            fixed_by_code[code] = cell
+            if cell.strip() and code not in (0, SPACE_CODE):
+                fixed_cells.setdefault(cell, code)
     map_coverage = [
         {"entry": source.entry, "x": source.x, "y": source.y,
          "codes": list(source.codes), "source": decode(source.codes, charmap),
@@ -455,7 +473,7 @@ def main() -> None:
                                                      data, t_addr, map_values,
                                                      patch_values.values(),
                                                      reclaim_codes,
-                                                     reserved_codes)
+                                                     reserved_codes, fixed_cells)
     except SystemExit as exc:
         if args.report:
             Path(args.report).write_text(json.dumps({
@@ -611,6 +629,9 @@ def main() -> None:
                 "fixed_code_labels": len(fixed_values),
                 "patched_code_labels": patched_labels,
                 "allocated_characters": len(wanted),
+                "reused_fixed_cells": {
+                    cell: code for cell, code in assignment.items()
+                    if cell in fixed_cells},
                 "font_assets": sorted(payloads),
                 "translated_map_strings": map_written,
                 # The one part of the scheme resting on a scan that cannot be
@@ -623,7 +644,8 @@ def main() -> None:
                     "scan_overwritten": [
                         [c, charmap[c]] for c in scan_released
                         if c in set(assignment.values())],
-                    "spare": len(blank) + len(released) - len(wanted),
+                    "spare": len(blank) + len(released)
+                    - sum(cell not in fixed_cells for cell in wanted),
                 },
             },
             "classes": class_report,
