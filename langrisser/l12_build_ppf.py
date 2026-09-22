@@ -153,7 +153,7 @@ def main() -> None:
 
     font_dat = build / f"FONT.{lang.suffix}.DAT"
     run("-m", "langrisser.l12_build_font",
-        "--lang", args.lang, "--game", games[0],
+        "--lang", args.lang, "--game", games[0], "--release", release.code,
         "--assignments", build_assignments,
         "--out-font-dat", font_dat)
 

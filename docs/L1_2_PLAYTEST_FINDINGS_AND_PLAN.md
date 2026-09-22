@@ -449,6 +449,8 @@ inventory fails explicitly. Allocation and font generation were exercised;
 all three original tiles are byte-identical and absent from the target slot
 table. The inventory explicitly remains incomplete, and the preserved linking
 character remains Japanese until the entire prefix is translated.
+The top-level builder forwards its selected release to the FONT writer as
+well as to allocation, so both stages use the same consumer inventory.
 
 Implementation commits so far: `9c7724c` (MAP origins), `0840485` (MAP
 reservations), `f9e4bd7` (coverage reporting), `fc08928` (native symbols),
