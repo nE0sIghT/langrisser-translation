@@ -56,6 +56,13 @@ TAG_RE = re.compile(r"<[^>]*>")
 CLASS_SLOT_MAX = 0xEC
 
 
+def symbol_slots(path: Path) -> set[int]:
+    """Preserve non-text symbols even when they have no Unicode mapping."""
+    with path.open(encoding="utf-8", newline="") as fh:
+        return {int(row["index_dec"]) for row in csv.DictReader(fh)
+                if row.get("group") == "symbol"}
+
+
 def class_units_for(lang, release, game: str) -> tuple[set[str], set[str]]:
     """Units a class name can draw: single characters and the pairs it needs.
 
@@ -190,7 +197,9 @@ def main() -> None:
     game = game_from_args(args)
     release = release_from_args(args, platform="ps1")
     lang = language_from_args(args)
-    font = load_charmap_csv(Path(args.font_map) if args.font_map else game.font_map)
+    font_path = Path(args.font_map) if args.font_map else game.font_map
+    font = load_charmap_csv(font_path)
+    protected_symbols = symbol_slots(font_path) | symbol_slots(game.font_map)
     out = Path(args.out) if args.out else lang.font_assignments
 
     games = sorted(release.games) if hasattr(release, "games") else [game.code]
@@ -238,7 +247,7 @@ def main() -> None:
     # scenario title are drawn by the same glyphs the Japanese card used.
     borrowed = {slot for slot, ch in font.items() if ch and ch in wanted}
     free = [s for s in range(MAX_SLOT + 1)
-            if s not in kept and s not in borrowed]
+            if s not in kept and s not in borrowed and s not in protected_symbols]
     # Cheapest first: never named by the Japanese map, then never referenced by
     # any string, then freed by our own translation, and last the kanji the
     # Japanese that is left still draws — rarest of those first.

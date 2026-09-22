@@ -334,7 +334,7 @@ Do not enable ordinary prose wrapping for title/objective pages as a shortcut.
 
 ### Progress tracker
 
-Updated: 2026-09-21. Static investigation and MAP inventory repairs are in
+Updated: 2026-09-22. Static investigation and MAP inventory repairs are in
 progress; the existing PPF has not been rebuilt or accepted as a fix.
 
 | Step | Status | Evidence and remaining work |
@@ -402,6 +402,26 @@ Additional uncovered MAP messages include corrupted data (entry 2) and save
 failure (entry 12). Entry 6 is a three-cell fragment and needs its surrounding
 screen composition established before translation. Preserved status is a
 coverage fact, not editorial approval to leave a label untranslated.
+
+#### Step 2: native plane symbols
+
+The allocator now preserves the font map's explicit `symbol` role instead
+of treating its empty Unicode field as an unused tile. Both the selected map
+and the game's native map contribute protected slots. The FONT writer also
+rejects assignments to native symbols, so a stale assignment CSV cannot
+bypass the allocator's protection.
+
+Verification on 2026-09-22: allocation produced 1,461 target slots; the two
+button icons (1502 and 1503) retained byte-identical 18-byte tiles in the
+rebuilt FONT. The old shipped assignment table was rejected before output
+because it overwrites slot 1502. Diagnostic outputs are
+`work/l1-2/playtest-20260920/symbol-protected-slots.csv` and
+`symbol-protected.FONT` in the same directory.
+
+Issue 7 remains open: the intervening EXE character at slot 150 still needs
+external-consumer ownership and complete-prefix translation. Symbol protection
+does not establish a complete plane-liveness inventory or validate an assembled
+button message. No standard PPF has been rebuilt from these partial changes.
 
 ### Execution order
 

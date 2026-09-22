@@ -25,6 +25,7 @@ from langrisser.build_font import pick_fonts, render_tile
 from langrisser.engine import load_engine
 from langrisser.game import add_game_args, game_from_args
 from langrisser.l12_scen import MAX_SLOT
+from langrisser.l12_font_slots import symbol_slots
 from langrisser.project import add_language_args, language_from_args
 
 from PIL import ImageFont
@@ -55,9 +56,13 @@ def main() -> None:
 
     data = bytearray(src.read_bytes())
     slots = len(data) // glyph.bytes_per_glyph
+    protected_symbols = symbol_slots(game.font_map)
     drawn = 0
     for row in csv.DictReader(table.open(encoding="utf-8")):
         slot, text = int(row["index_dec"]), row["char"]
+        if slot in protected_symbols:
+            raise SystemExit(f"slot {slot} is a protected native symbol; "
+                             "re-run l12_font_slots")
         if slot > MAX_SLOT:
             raise SystemExit(
                 f"slot {slot} holds a tile no script string can name: the codec "
