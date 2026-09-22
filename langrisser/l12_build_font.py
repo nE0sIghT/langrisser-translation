@@ -25,7 +25,8 @@ from langrisser.build_font import pick_fonts, render_tile
 from langrisser.engine import load_engine
 from langrisser.game import add_game_args, game_from_args
 from langrisser.l12_scen import MAX_SLOT
-from langrisser.l12_font_slots import symbol_slots
+from langrisser.l12_font_slots import external_slots, symbol_slots
+from langrisser.release import add_release_args, release_from_args
 from langrisser.project import add_language_args, language_from_args
 
 from PIL import ImageFont
@@ -36,12 +37,14 @@ def main() -> None:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     add_language_args(ap)
     add_game_args(ap, default="l1")
+    add_release_args(ap, default="l1-2-ps1-jp")
     ap.add_argument("--font-dat", default=None, help="Original plane.")
     ap.add_argument("--out-font-dat", required=True)
     ap.add_argument("--assignments", default=None)
     args = ap.parse_args()
 
     game = game_from_args(args)
+    release = release_from_args(args, platform="ps1")
     lang = language_from_args(args)
     glyph = load_engine(game.engine).glyph
     src = Path(args.font_dat) if args.font_dat else Path(
@@ -57,11 +60,15 @@ def main() -> None:
     data = bytearray(src.read_bytes())
     slots = len(data) // glyph.bytes_per_glyph
     protected_symbols = symbol_slots(game.font_map)
+    protected_external = external_slots(release)
     drawn = 0
     for row in csv.DictReader(table.open(encoding="utf-8")):
         slot, text = int(row["index_dec"]), row["char"]
         if slot in protected_symbols:
             raise SystemExit(f"slot {slot} is a protected native symbol; "
+                             "re-run l12_font_slots")
+        if slot in protected_external:
+            raise SystemExit(f"slot {slot} is used by a preserved external literal; "
                              "re-run l12_font_slots")
         if slot > MAX_SLOT:
             raise SystemExit(

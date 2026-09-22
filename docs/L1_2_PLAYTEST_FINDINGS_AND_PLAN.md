@@ -429,10 +429,22 @@ because it overwrites slot 1502. Diagnostic outputs are
 `work/l1-2/playtest-20260920/symbol-protected-slots.csv` and
 `symbol-protected.FONT` in the same directory.
 
-Issue 7 remains open: the intervening EXE character at slot 150 still needs
-external-consumer ownership and complete-prefix translation. Symbol protection
-does not establish a complete plane-liveness inventory or validate an assembled
-button message. No standard PPF has been rebuilt from these partial changes.
+Issue 7 remains open for complete-prefix translation and assembled-message
+validation. Symbol protection alone does not establish complete liveness.
+
+External-literal follow-up (2026-09-22): the release now records the two
+button-prefix consumers in `data/releases/l1-2-ps1-jp/l12_plane_consumers.json`.
+Both allocation and FONT writing check each original EXE signature and decoded
+slot sequence before preserving slots 1502, 150 and 1503. A stale or mismatched
+inventory fails explicitly. Allocation and font generation were exercised;
+all three original tiles are byte-identical and absent from the target slot
+table. The inventory explicitly remains incomplete, and the preserved linking
+character remains Japanese until the entire prefix is translated.
+
+Implementation commits so far: `9c7724c` (MAP origins), `0840485` (MAP
+reservations), `f9e4bd7` (coverage reporting), `fc08928` (native symbols),
+`c5c4cf9` (reuse fixed target cells). No standard PPF has been rebuilt from
+these partial changes.
 
 ### Execution order
 

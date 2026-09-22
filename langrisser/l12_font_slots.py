@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import collections
 import csv
+import json
 import re
 from pathlib import Path
 
@@ -94,6 +95,29 @@ def string_slots(raw: bytes):
             i += 1
         else:
             i += 1
+
+
+def external_slots(release) -> set[int]:
+    """Reserve verified native literals outside SCEN; fail on stale evidence."""
+    path = release.root / "l12_plane_consumers.json"
+    if not path.exists():
+        raise ValueError(f"missing external plane consumer inventory: {path}")
+    inventory = json.loads(path.read_text(encoding="utf-8"))
+    reserved: set[int] = set()
+    for game in release.games:
+        for row in inventory["games"][game]:
+            if row["status"] != "preserve":
+                raise ValueError(f"unsupported plane consumer status: {row}")
+            data = (Path("work") / game / "extracted" / row["file"]).read_bytes()
+            offset = int(row["offset"], 0)
+            expected = bytes.fromhex(row["expected_hex"])
+            if data[offset:offset + len(expected)] != expected:
+                raise ValueError(f"{game}/{row['id']}: native literal differs")
+            slots = list(string_slots(expected))
+            if slots != row["slots"]:
+                raise ValueError(f"{game}/{row['id']}: decoded slots differ")
+            reserved.update(slots)
+    return reserved
 
 
 def weighted_texts(games: list[str], roots: dict[str, Path]) -> dict[str, list]:
@@ -200,6 +224,7 @@ def main() -> None:
     font_path = Path(args.font_map) if args.font_map else game.font_map
     font = load_charmap_csv(font_path)
     protected_symbols = symbol_slots(font_path) | symbol_slots(game.font_map)
+    protected_external = external_slots(release)
     out = Path(args.out) if args.out else lang.font_assignments
 
     games = sorted(release.games) if hasattr(release, "games") else [game.code]
@@ -247,7 +272,8 @@ def main() -> None:
     # scenario title are drawn by the same glyphs the Japanese card used.
     borrowed = {slot for slot, ch in font.items() if ch and ch in wanted}
     free = [s for s in range(MAX_SLOT + 1)
-            if s not in kept and s not in borrowed and s not in protected_symbols]
+            if s not in kept and s not in borrowed and s not in protected_symbols
+            and s not in protected_external]
     # Cheapest first: never named by the Japanese map, then never referenced by
     # any string, then freed by our own translation, and last the kanji the
     # Japanese that is left still draws — rarest of those first.

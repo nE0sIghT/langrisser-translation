@@ -1,0 +1,25 @@
+{
+  "inventory_complete": false,
+  "games": {
+    "l1": [
+      {
+        "id": "button_prompt_prefix",
+        "file": "LANG1.EXE",
+        "offset": "0x6f35c",
+        "expected_hex": "fbf6a0fbf700",
+        "status": "preserve",
+        "slots": [1502, 150, 1503]
+      }
+    ],
+    "l2": [
+      {
+        "id": "button_prompt_prefix",
+        "file": "LANG2.EXE",
+        "offset": "0x6f840",
+        "expected_hex": "fbf6a0fbf700",
+        "status": "preserve",
+        "slots": [1502, 150, 1503]
+      }
+    ]
+  }
+}
