@@ -57,6 +57,7 @@ class StaticSmallLabel:
     slots: tuple[int, ...]
     offsets: tuple[int, ...]
     custom_ink: int
+    sequential_offsets: tuple[int, ...]
 
 
 @dataclass(frozen=True)
@@ -165,6 +166,8 @@ def load_layout(release: ReleasePack, game: str) -> ClassLayout:
             slots=tuple(_integer(value) for value in item["slots"]),
             offsets=tuple(_integer(value) for value in item["offsets"]),
             custom_ink=int(item.get("custom_ink", 1)),
+            sequential_offsets=tuple(_integer(value)
+                                     for value in item.get("sequential_offsets", [])),
         ) for item in raw.get("small_font_static_labels", [])),
         static_small_map_regions=tuple(
             (_integer(start), _integer(end))
@@ -612,7 +615,8 @@ def plan_labels(exe: bytes, release: ReleasePack, game: str,
 
 
 def _patch_small_font(archive: bytes, layout: ClassLayout,
-                      glyph_codes: dict[tuple[str, int], int], lang: LanguagePack
+                      glyph_codes: dict[tuple[str, int], int], lang: LanguagePack,
+                      extra_glyphs=()
                       ) -> tuple[bytes, int, int]:
     if lang.small_font is None:
         raise SystemExit(f"{lang.root / 'manifest.json'}: small_font is required")
@@ -639,7 +643,7 @@ def _patch_small_font(archive: bytes, layout: ClassLayout,
                                (slot >> 4) * 8 + 8)).getdata())
            for slot in layout.small_reclaimable_slots):
         raise SystemExit("small-font reclaimable slot is unexpectedly blank")
-    for (token, ink), code in glyph_codes.items():
+    for (token, ink), code in [*glyph_codes.items(), *extra_glyphs]:
         x, y = (code & 0x0F) * 8, (code >> 4) * 8
         original = image.crop((x, y, x + 8, y + 8))
         if (any(original.getdata())
@@ -1057,6 +1061,27 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
         status_units = sorted({(cell, status.ink)
                                for cell in custom_status_cells})
 
+    sequential_slots: dict[str, tuple[int, ...]] = {}
+    for label in layout.static_small_labels:
+        if not label.sequential_offsets or label.source not in static_cells:
+            continue
+        count = len(static_cells[label.source])
+        candidates = [start for start in sorted(available)
+                      if all(start + i in available for i in range(count))]
+        if not candidates:
+            raise SystemExit(f"{label.source!r} needs {count} contiguous small-font slots")
+        target = tuple(range(candidates[0], candidates[0] + count))
+        sequential_slots[label.source] = target
+        available = [slot for slot in available if slot not in target]
+
+    sequential_aliases: dict[tuple[str, int], int] = {}
+    for label in layout.static_small_labels:
+        if label.source in sequential_slots:
+            for cell, slot in zip(static_cells[label.source], sequential_slots[label.source]):
+                if cell.strip():
+                    sequential_aliases.setdefault((cell, label.custom_ink), slot)
+    custom = [cell for cell in custom if (cell, 1) not in sequential_aliases]
+    styled_units = [unit for unit in styled_units if unit not in sequential_aliases]
     needed = len(custom) + len(styled_units) + len(status_units)
     if needed > len(available):
         raise SystemExit(
@@ -1064,8 +1089,12 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
             "private cells; "
             f"only {len(available)} are writable")
     small_slots = {" ": 0, **dict(zip(custom, available[:len(custom)]))}
+    small_slots.update({cell: slot for (cell, ink), slot in sequential_aliases.items()
+                        if ink == 1})
     styled_slots = dict(zip(
         styled_units, available[len(custom):len(custom) + len(styled_units)]))
+    styled_slots.update({unit: slot for unit, slot in sequential_aliases.items()
+                         if unit[1] != 1})
     status_start = len(custom) + len(styled_units)
     status_slots = dict(zip(
         status_units, available[status_start:status_start + len(status_units)]))
@@ -1081,6 +1110,16 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
                 if (cell, label.custom_ink) in styled_slots
                 else small_slots[cell])
             for cell in static_cells[source])
+        if source in sequential_slots:
+            target_slots = sequential_slots[source]
+            if source_slots != tuple(range(source_slots[0], source_slots[0] + len(source_slots))):
+                raise SystemExit(f"{source!r}: native loop slots are not sequential")
+            for offset in label.sequential_offsets:
+                expected = (0x26070000 | source_slots[0], 0x26100001,
+                            0x2A020000 | len(source_slots))
+                if struct.unpack_from("<III", exe, offset) != expected:
+                    raise SystemExit(f"{source!r}: sequential producer changed at {offset:#x}")
+                struct.pack_into("<I", out, offset, 0x26070000 | target_slots[0])
         source_raw = struct.pack(f"<{len(source_slots)}H", *source_slots)
         target_words = tuple((native & 0xFF00) | target
                              for native, target in zip(source_slots, target_slots))
@@ -1114,6 +1153,7 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
             "source_slots": list(source_slots),
             "target_slots": list(target_slots),
             "custom_ink": label.custom_ink,
+            "sequential_offsets": list(label.sequential_offsets),
         })
 
     status_report: list[dict[str, object]] = []
@@ -1275,8 +1315,13 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
             (cell, status.ink): slot
             for cell, slot in zip(status_cells[status.turn_source], turn_slots)
         })
+    extra_glyphs = [((cell, label.custom_ink), slot)
+                   for label in layout.static_small_labels if label.source in sequential_slots
+                   for cell, slot in zip(static_cells[label.source], sequential_slots[label.source])
+                   if slot not in glyph_codes.values()]
+    drawn_small_slots = set(glyph_codes.values()) | {slot for _, slot in extra_glyphs}
     small_payload, packed_before, packed_after = _patch_small_font(
-        archive, layout, glyph_codes, lang)
+        archive, layout, glyph_codes, lang, extra_glyphs)
     battle_payload, battle_before, battle_after, battle_slots = \
         _patch_battle_small_font(
             archive, layout, encoding, class_units, lang)
@@ -1296,12 +1341,12 @@ def patch_labels(exe: bytes, archive: bytes, release: ReleasePack, game: str,
         "name_string_capacity": sum(end - start for start, end in layout.name_string_regions),
         "codebook_units": len(units),
         "pair_units": sum(len(unit) == 2 for unit in units),
-        "private_glyphs": len(glyph_codes),
-        "glyph_range": ([min(glyph_codes.values()), max(glyph_codes.values())]
-                        if glyph_codes else []),
+        "private_glyphs": len(drawn_small_slots),
+        "glyph_range": ([min(drawn_small_slots), max(drawn_small_slots)]
+                        if drawn_small_slots else []),
         "reclaimable_small_font_slots": sorted(layout.small_reclaimable_slots),
         "reclaimed_small_font_slots": sorted(
-            set(glyph_codes.values()) & layout.small_reclaimable_slots),
+            drawn_small_slots & layout.small_reclaimable_slots),
         "decoder_hooks": hooks,
         "preserved_small_font_labels": preserved,
         "static_small_font_labels": static_report,

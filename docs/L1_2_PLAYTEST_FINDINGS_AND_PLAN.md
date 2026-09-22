@@ -283,6 +283,9 @@ against a 15-cell default bounds the final screen.
 
 ### 11. Japanese on Hawking's card — confirmed unhandled code-built label
 
+Implementation status (2026-09-22): corrected in the shared small-label packer;
+isolated L1/L2 UI builds and binary/pixel checks pass. Runtime acceptance pending.
+
 State 3 shows the command-range label in Japanese. Native-framebuffer and RAM
 packet inspection finds small-font slots `0x30..0x34` at x=192..224, y=40.
 
@@ -447,6 +450,23 @@ reservations), `f9e4bd7` (coverage reporting), `fc08928` (native symbols),
 these partial changes.
 
 ### Execution order
+
+#### Implemented code-built command-range label
+
+L1's loop loads the source base at `0x80039298` (EXE offset `0x29A98`);
+L2 independently has the same loop at `0x80037B38` (offset `0x28338`). It calls
+`0x8001B208` in L2, increments `s0` and stops at five cells. Both signatures
+are checked before changing the base immediate. Offsets live with the same
+semantic label as the existing static-map copies in `l12_exe_layout.json`.
+
+The shared packer reserves five contiguous writable small-font slots and
+uses them for both static and code-built versions of the label. Their letters
+are reusable by the normal small-font allocator. Isolated builds for both games
+pass. Reading the resulting EXEs confirms that loop arithmetic and static
+tables select slots 77..81; reading the compressed output atlas confirms the
+five intended glyph bitmaps. Native slots `0x30..0x34` remain byte-identical.
+This addresses the reported missing producer; it does not prove every other
+code-built label has been inventoried or provide runtime acceptance.
 
 1. **Freeze evidence and complete the remaining runtime attribution.** Preserve
    the existing states/artifact hashes; capture the quiz defect, resolve event
