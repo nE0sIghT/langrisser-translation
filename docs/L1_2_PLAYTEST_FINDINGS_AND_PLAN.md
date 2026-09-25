@@ -613,6 +613,11 @@ L1 `005/5/34`: moved the consequence to its own complete sentence/page
 instead of stranding its last word. JP's urgency, recovery of Langrisser,
 sealing evil and warning of trouble all remain; no wording is shortened.
 
+L1 `013/5/49`: moved the page break to the existing subordinate-clause
+comma after the resurrection, rather than between the preposition and
+victory. Text, named-character reference and meaning are unchanged; both
+halves fit their page budgets.
+
 Closure requires each of the 13 reports to link to a root cause, the complete
 affected consumer set, the implemented correction and a regression check.
 Passing the current `l12_validate` is insufficient: it shares the faulty
