@@ -11,13 +11,10 @@ taken once nothing still in Japanese needs it: an untranslated record keeps its
 original bytes, so a sacrificed kanji does not vanish from the screen, it draws
 a Cyrillic letter in the middle of a Japanese sentence.
 
-Slots are handed out in the order they are cheapest to lose: tiles the Japanese
-map never named, then tiles no remaining Japanese string references, and then
-the kanji the remaining Japanese uses least. That last group is not free — a
-line still in Japanese keeps its original bytes, so a sacrificed kanji draws a
-Cyrillic letter in the middle of it — but those lines are going to be
-translated, and a rare kanji costs one wrong glyph in one line while the tiles
-buy the pairs that decide whether any chunk fits at all.
+Only slots without surviving native consumers are reusable. Native symbols,
+verified EXE literals and untranslated SCEN records retain their slots.
+Within that pool, unnamed tiles come first, followed by unused and translated
+characters. Optional pair coverage must never consume a live native glyph.
 
 Which unit gets which of the chosen slots is worth as much as which slots are
 chosen at all. A slot up to `GLYPH_MAX_SLOT` costs one byte in a record; above
@@ -273,11 +270,8 @@ def main() -> None:
     borrowed = {slot for slot, ch in font.items() if ch and ch in wanted}
     free = [s for s in range(MAX_SLOT + 1)
             if s not in kept and s not in borrowed and s not in protected_symbols
-            and s not in protected_external]
-    # Cheapest first: never named by the Japanese map, then never referenced by
-    # any string, then freed by our own translation, and last the kanji the
-    # Japanese that is left still draws — rarest of those first.
-    free.sort(key=lambda s: (bool(font.get(s)), s in ever, still[s], s))
+            and s not in protected_external and not still[s]]
+    free.sort(key=lambda s: (bool(font.get(s)), s in ever, s))
 
     if len(need) > len(free):
         raise SystemExit(

@@ -343,7 +343,7 @@ Do not enable ordinary prose wrapping for title/objective pages as a shortcut.
 
 ### Progress tracker
 
-Updated: 2026-09-22. Static investigation and MAP inventory repairs are in
+Updated: 2026-09-25. Static investigation and MAP inventory repairs are in
 progress; the existing PPF has not been rebuilt or accepted as a fix.
 
 | Step | Status | Evidence and remaining work |
@@ -458,6 +458,19 @@ reservations), `f9e4bd7` (coverage reporting), `fc08928` (native symbols),
 these partial changes.
 
 ### Execution order
+
+#### Surviving SCEN glyphs
+
+The allocator no longer sacrifices rare glyphs used by untranslated SCEN
+records. Verification on 2026-09-25 found 1,314 target slots and 160 surviving
+native slots with zero overlap. This is a bounded guarantee for consumers
+covered by `survey`, not proof of complete EXE/bitmap ownership.
+
+Validation against this assignment table exposes 13 width errors in L1 and
+187 in L2 under the existing, still incorrect geometry settings. The reports
+are `work/l1-2/playtest-20260920/validate-protected.l1.txt` and `.l2.txt`.
+These require the planned layout/reflow work; no text has been shortened to
+avoid the failures and the existing standard PPF is unchanged.
 
 #### Implemented code-built command-range label
 
