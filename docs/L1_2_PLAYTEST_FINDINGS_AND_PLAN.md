@@ -597,6 +597,13 @@ records with nonmatching source variants alone. Remaining validator failures:
 6 L1 sentence-page boundaries; 84 L2 findings, including two oversized titles.
 These are not waived and the standard PPF remains unchanged.
 
+Title layout corrections: L1 `002/7/0` now keeps the short scenario title
+on one line (15 cells including its authored padding/brackets). L2 `008/7/0`
+loses one padding cell (16 total); `029/7/0` puts its long unchanged title
+on two rows (8 and 10 cells). All three first pages fit 16 x 8 under the
+resolved protected table. No title words or scenario-number controls changed.
+Runtime acceptance is still pending.
+
 Closure requires each of the 13 reports to link to a root cause, the complete
 affected consumer set, the implemented correction and a regression check.
 Passing the current `l12_validate` is insufficient: it shares the faulty
