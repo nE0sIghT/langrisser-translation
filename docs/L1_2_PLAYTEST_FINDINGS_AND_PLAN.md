@@ -618,6 +618,12 @@ comma after the resurrection, rather than between the preposition and
 victory. Text, named-character reference and meaning are unchanged; both
 halves fit their page budgets.
 
+L1 quiz `020/5/3,8`: reordered the introductory question sentence so the
+page break follows a clause comma. Original JP's several questions and
+testing whether the hero can really save the world remain, without adding
+archaic diction or shortening meaning. The quiz's post-page blank/line
+prefix is retained. Rows fit 14 cells under the resolved table.
+
 Closure requires each of the 13 reports to link to a root cause, the complete
 affected consumer set, the implemented correction and a regression check.
 Passing the current `l12_validate` is insufficient: it shares the faulty
