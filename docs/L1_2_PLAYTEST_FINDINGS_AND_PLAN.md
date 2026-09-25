@@ -164,6 +164,13 @@ contracts. Geometry must be selected by runtime consumer, not just part number.
 
 ### 5. Unnatural dialogue — confirmed editorial issues, not only wrapping
 
+Partial editorial correction (2026-09-25): L1 `001/5/7` now uses the
+idiomatic Russian expression for undertaking a pilgrimage. Checked directly
+against original `SCEN.DAT`: `私達は巡礼の旅を行っている者です`;
+the following Salrath destination and unfinished explanation are unchanged.
+No meaning was shortened. This does not close the full editorial pass or
+the pending corpus-wide reflow with corrected renderer contracts.
+
 - L1 `000/5/11`: JP addresses the commander role and instructs wounded
   commanders to heal instead of overexerting themselves. The current wording
   makes the shared role reference sound like an awkward personal address.
