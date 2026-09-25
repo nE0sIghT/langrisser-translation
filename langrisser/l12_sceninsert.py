@@ -92,6 +92,40 @@ def target_part(chunk, part: int) -> int:
     return part
 
 
+def shared_reference(first: Chunk, shared: dict) -> dict:
+    """Original identities used to recognize shared tables in other chunks."""
+    reference = {}
+    for pi, si in shared:
+        at = target_part(first, pi)
+        if at < len(first.parts) and si < len(first.parts[at]):
+            reference[(pi, si)] = first.parts[at][si]
+    return reference
+
+
+def matching_shared(chunk: Chunk, shared: dict, reference: dict):
+    """Yield canonical and physical keys only for byte-identical source rows."""
+    for key, text in shared.items():
+        pi, si = key
+        at = target_part(chunk, pi)
+        if at >= len(chunk.parts) or si >= len(chunk.parts[at]):
+            continue
+        if chunk.parts[at][si] == reference.get(key):
+            yield key, (at, si), text
+
+
+def edited_records(chunk: Chunk, records: dict, font: dict) -> dict:
+    """Exactly the nonempty original rows the inserter will replace."""
+    reader = Reader(font, chunk)
+    edited = {}
+    for (pi, si), text in sorted(records.items()):
+        if pi >= len(chunk.parts) or si >= len(chunk.parts[pi]):
+            raise ValueError(f"chunk {chunk.index}: no record {pi}/{si}")
+        raw = chunk.parts[pi][si]
+        if raw and text != reader.decode(raw, expand=False):
+            edited[(pi, si)] = text
+    return edited
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -146,13 +180,7 @@ def main() -> None:
             raise SystemExit(
                 f"{lang.fixed_cells}: fixed record {key} expects {text!r}, "
                 f"pack has {shared.get(key)!r}")
-    reference: dict[tuple[int, int], bytes] = {}
-    if shared:
-        first = next(iter(read_chunks(blob)))
-        for pi, si in shared:
-            at = target_part(first, pi)
-            if at < len(first.parts) and si < len(first.parts[at]):
-                reference[(pi, si)] = first.parts[at][si]
+    reference = shared_reference(read_chunks(blob)[0], shared)
 
     translated = applied = skipped = 0
     jobs: list[tuple[Chunk, dict[tuple[int, int], str],
@@ -162,31 +190,18 @@ def main() -> None:
         records = dict(read_pack(pack_file)) if pack_file.exists() else {}
         fixed_for_chunk: dict[tuple[int, int], tuple[str, ...]] = {}
         translated += len(records)
-        for key, text in shared.items():
-            pi, si = key
-            at = target_part(chunk, pi)
-            if at >= len(chunk.parts) or si >= len(chunk.parts[at]):
-                continue
-            if chunk.parts[at][si] != reference.get(key):
-                skipped += 1
-                continue
-            records.setdefault((at, si), text)
+        for key, physical_key, text in matching_shared(chunk, shared, reference):
+            records.setdefault(physical_key, text)
             if key in fixed_shared:
-                fixed_for_chunk[(at, si)] = fixed_shared[key][1]
+                fixed_for_chunk[physical_key] = fixed_shared[key][1]
+        for pi, si in shared:
+            at = target_part(chunk, pi)
+            if (at < len(chunk.parts) and si < len(chunk.parts[at])
+                    and chunk.parts[at][si] != reference.get((pi, si))):
+                skipped += 1
         if not records:
             continue
-        reader = Reader(font, chunk)
-        edited: dict[tuple[int, int], str] = {}
-        for (pi, si), text in sorted(records.items()):
-            if pi >= len(chunk.parts) or si >= len(chunk.parts[pi]):
-                raise SystemExit(
-                    f"{pack_file}: part {pi} record {si} is not in this chunk")
-            was = chunk.parts[pi][si]
-            if not was:
-                continue
-            if text == reader.decode(was, expand=False):
-                continue
-            edited[(pi, si)] = text
+        edited = edited_records(chunk, records, font)
         if not edited:
             continue
         fixed_for_chunk = {key: cells for key, cells in fixed_for_chunk.items()

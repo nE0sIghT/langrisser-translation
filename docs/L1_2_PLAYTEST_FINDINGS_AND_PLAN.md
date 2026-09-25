@@ -577,6 +577,26 @@ the remaining width failures include ending/objective parts and laid-out
 titles. Logs: `validate-reflow.*.txt` and `insert-reflow.*.log` in the evidence
 directory. This is a committed intermediate reflow, not release acceptance.
 
+Follow-up: the fixed-size failure above is resolved without shortening text.
+The allocator now shares the inserter's source-identity matching, physical
+shared-table mapping and unchanged-record filtering. It also respects the
+phrase rebuilder's pinned entries rather than reserving every discarded JP
+phrase. Explicit native glyph references in rewritten text remain protected.
+The old survey both over-reserved discarded phrases and lacked the inserter's
+handling of alternate/relocated shared tables; its 160-slot result was not an
+exact model of what the build retains.
+
+Verification: shared resolution and edited-record selection are unchanged in
+all 21 L1 and 106 L2 chunks. The corrected survey retains 24 native slots,
+none assigned to target text, and allocates 1,450 target tiles. The resulting
+FONT preserves those 24 tiles plus all three inventoried EXE-prefix tiles
+byte-for-byte. Reflow with this table changes a further 7 L1 and 491 L2 rows;
+both SCEN outputs now pack at their exact original sizes (530,432 and
+2,232,320 bytes), without relocating chunks. L2 correctly leaves 395 shared
+records with nonmatching source variants alone. Remaining validator failures:
+6 L1 sentence-page boundaries; 84 L2 findings, including two oversized titles.
+These are not waived and the standard PPF remains unchanged.
+
 Closure requires each of the 13 reports to link to a root cause, the complete
 affected consumer set, the implemented correction and a regression check.
 Passing the current `l12_validate` is insufficient: it shares the faulty

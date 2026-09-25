@@ -39,7 +39,9 @@ from langrisser.game import add_game_args, game_from_args, load_game
 from langrisser.l12_scen import (BANK_BASE, BANK_FIRST, BANK_WIDTH, CONTROLS,
                                  GLYPH_FIRST, GLYPH_MAX_SLOT, MAX_SLOT,
                                  read_chunks)
-from langrisser.l12_sceninsert import read_pack
+from langrisser.l12_sceninsert import (edited_records, matching_shared, read_pack,
+                                      shared_reference)
+from langrisser.l12_phrases import pinned_indices
 from langrisser.project import (add_language_args, language_from_args,
                                 load_language)
 from langrisser.release import add_release_args, release_from_args
@@ -180,20 +182,33 @@ def survey(games: list[str], roots: dict[str, Path]):
         shared = read_pack(shared_file) if shared_file.exists() else {}
         for text in shared.values():
             wanted.update(TAG_RE.sub("", text))
-        for chunk in read_chunks(scen.read_bytes()):
+        chunks = read_chunks(scen.read_bytes())
+        reference = shared_reference(chunks[0], shared)
+        font = load_charmap_csv(load_game(game).font_map)
+        for chunk in chunks:
             pack = root / f"chunk_{chunk.index:03d}.txt"
             records = dict(read_pack(pack)) if pack.exists() else {}
-            records.update(shared)
+            for _key, physical_key, text in matching_shared(chunk, shared, reference):
+                records.setdefault(physical_key, text)
             for key, text in records.items():
                 if key not in shared:
                     wanted.update(TAG_RE.sub("", text))
+            edited = edited_records(chunk, records, font)
+            pinned = pinned_indices(chunk, edited)
+            for text in edited.values():
+                pinned.update(int(n) for n in re.findall(r"<phrase:(\d+)>", text))
+                # Literal native slots are consumers even in rewritten rows.
+                still.update(int(n, 16) for n in re.findall(r"<\$([0-9A-Fa-f]+)>", text))
             for pi, part in enumerate(chunk.parts):
                 for si, raw in enumerate(part):
                     if not raw:
                         continue
                     slots = list(string_slots(raw))
                     ever.update(slots)
-                    if (pi, si) not in records:
+                    if edited and pi == chunk.phrase_part:
+                        if si + 1 in pinned:
+                            still.update(slots)
+                    elif (pi, si) not in edited:
                         still.update(slots)
     return still, ever, wanted
 
