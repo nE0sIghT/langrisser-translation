@@ -561,6 +561,22 @@ control dispatch were checked in both original EXEs; durable evidence is in
 per-caller binding or dynamic-substitution model. Corpus reflow and fixed-size
 packing checks must follow before a new standard PPF is offered for testing.
 
+Corpus reflow pass: 222 L1 and 3,086 L2 records changed using the protected
+font assignment table. A before/after comparison confirms identical text and
+non-layout controls after removing whitespace and layout tags. Repeating
+rewrap reports zero changes in both games. Existing authored page boundaries
+were retained; short narration pages have not yet been consolidated.
+
+L1 insertion succeeds at its original 530,432 bytes. L2 insertion currently
+fails the fixed-size gate by 18,432 bytes; no output disc or new standard PPF
+was produced. Do not solve this by restoring sacrificed live glyphs, growing
+the file or deleting meaning. Review native liveness against the actual
+shared-table relocation and phrase rebuild before considering text changes.
+Current validation reports 8 L1 and 85 L2 issues, mainly sentence pagination;
+the remaining width failures include ending/objective parts and laid-out
+titles. Logs: `validate-reflow.*.txt` and `insert-reflow.*.log` in the evidence
+directory. This is a committed intermediate reflow, not release acceptance.
+
 Closure requires each of the 13 reports to link to a root cause, the complete
 affected consumer set, the implemented correction and a regression check.
 Passing the current `l12_validate` is insufficient: it shares the faulty
