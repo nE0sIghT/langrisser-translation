@@ -171,6 +171,15 @@ the following Salrath destination and unfinished explanation are unchanged.
 No meaning was shortened. This does not close the full editorial pass or
 the pending corpus-wide reflow with corrected renderer contracts.
 
+L1 `000/5/11` is also corrected: the original
+`指揮官も、傷を負ったら無理せず治療するのだ！` states a rule for
+wounded commanders, not a personal address to someone named Commander.
+The replacement retains `<name:32>` (the runtime role label), healing and
+the prohibition on overexertion, with impersonal grammar valid for either
+gender. The new sentence fits three rows at 14 cells under the protected
+assignment table. Neither correction incurs compression debt. Remaining
+dialogue, recipient dispatch and assembled UI still require review.
+
 - L1 `000/5/11`: JP addresses the commander role and instructs wounded
   commanders to heal instead of overexerting themselves. The current wording
   makes the shared role reference sound like an awkward personal address.
