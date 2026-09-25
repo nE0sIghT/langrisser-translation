@@ -609,6 +609,10 @@ same page as its delivery. Original JP identifies the Salrath residents,
 cross and gratitude for rescue from bandits; all remain. The three prose
 rows measure 14/12/12 cells, with the player-name introduction unchanged.
 
+L1 `005/5/34`: moved the consequence to its own complete sentence/page
+instead of stranding its last word. JP's urgency, recovery of Langrisser,
+sealing evil and warning of trouble all remain; no wording is shortened.
+
 Closure requires each of the 13 reports to link to a root cause, the complete
 affected consumer set, the implemented correction and a regression check.
 Passing the current `l12_validate` is insufficient: it shares the faulty
