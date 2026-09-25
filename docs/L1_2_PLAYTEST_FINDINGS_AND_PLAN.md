@@ -552,6 +552,15 @@ code-built label has been inventoried or provide runtime acceptance.
 
 ## Acceptance and open evidence
 
+Layout correction in progress (2026-09-25): both RU packs now limit part 5
+to 14 cells, the conservative intersection of the verified ordinary and
+special dialogue spans, without increasing the existing three-row limit.
+Part 7 now uses 16 x 8 in both games. First/subsequent briefing origins and
+control dispatch were checked in both original EXEs; durable evidence is in
+`L1_2_DISC_FORMAT.md`. This fixes the unsafe defaults, not the still-open
+per-caller binding or dynamic-substitution model. Corpus reflow and fixed-size
+packing checks must follow before a new standard PPF is offered for testing.
+
 Closure requires each of the 13 reports to link to a root cause, the complete
 affected consumer set, the implemented correction and a regression check.
 Passing the current `l12_validate` is insufficient: it shares the faulty

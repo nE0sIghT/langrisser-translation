@@ -15,6 +15,32 @@ Redump entry for `SLPM 86798 / SLPS 00897 / SLPS 01822` (data track `b2ebdb90`,
 
 ## Disc layout
 
+### Script window geometry verified in the original executables
+
+The ordinary dialogue mapper uses 14 cells (L1 `0x800332F8`, L2
+`0x80031D48`). Its special branch uses 15 (L1 `0x800332B8`, L2
+`0x80031D08`). A pack-wide 15-cell allowance is therefore unsafe. Until
+caller-specific record bindings are complete, part 5 uses their conservative
+14-cell intersection; its existing three-row allowance is not a claim that
+all mapped rows or all dynamic composites have been verified.
+
+The briefing consumers are L1 `0x800603CC` and L2 `0x8005E8E0`.
+They set a 16-cell strip length at `0x80060434` / `0x8005E948` and
+map eight strips in the loops at `0x80060488` / `0x8005E99C`.
+Source Y starts at `0x80` and advances by `0x10`; destination tile rows
+advance by three. Both start part 7 record 1 (one-based) at `(0x380, 0x80)`.
+
+The script initializers (`0x80015C20` / `0x80015CF8`) save those X/Y
+origins. Control 7 dispatches to `0x800166CC` / `0x800167A4`, which
+invokes the page callback and then restores both saved coordinates.
+The briefing callbacks (`0x80060398` / `0x8005E8AC`) clear eight strips.
+Control 8 dispatches to `0x80016704` / `0x800167DC`: Y advances by
+`0x10` and X returns to the saved origin. The control dispatch tables are
+at `0x8001016C` / `0x8001017C`, indexed by control byte minus one.
+Thus all eight briefing rows are addressable on both first and subsequent
+pages. Blank title rows still count; this does not authorize merging authored
+title, objectives or scene boundaries.
+
 Two games, one filesystem, one boot executable:
 
 ```text
