@@ -600,9 +600,14 @@ These are not waived and the standard PPF remains unchanged.
 Title layout corrections: L1 `002/7/0` now keeps the short scenario title
 on one line (15 cells including its authored padding/brackets). L2 `008/7/0`
 loses one padding cell (16 total); `029/7/0` puts its long unchanged title
-on two rows (8 and 10 cells). All three first pages fit 16 x 8 under the
+on two rows (7 and 10 cells). All three first pages fit 16 x 8 under the
 resolved protected table. No title words or scenario-number controls changed.
 Runtime acceptance is still pending.
+
+L1 `003/5/17,54`: reordered the gift explanation to keep the cross on the
+same page as its delivery. Original JP identifies the Salrath residents,
+cross and gratitude for rescue from bandits; all remain. The three prose
+rows measure 14/12/12 cells, with the player-name introduction unchanged.
 
 Closure requires each of the 13 reports to link to a root cause, the complete
 affected consumer set, the implemented correction and a regression check.
