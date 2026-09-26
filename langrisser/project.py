@@ -213,6 +213,14 @@ class LanguagePack:
                                     or "fixed_cells.json"))  # type: ignore[return-value]
 
     @property
+    def standalone_script_prompts(self) -> list[str]:
+        """EXE-prefix prompt IDs fully authored in their SCEN suffix record."""
+        values = self._data.get("standalone_script_prompts", [])
+        if not isinstance(values, list) or any(not isinstance(v, str) for v in values):
+            raise ValueError("standalone_script_prompts must be a list of prompt IDs")
+        return values
+
+    @property
     def exe_names(self) -> Path:
         return _path(self.root, str(self._data.get("exe_names")
                                     or "exe_names.tsv"))  # type: ignore[return-value]

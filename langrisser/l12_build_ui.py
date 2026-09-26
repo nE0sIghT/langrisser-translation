@@ -616,6 +616,12 @@ def main() -> None:
         if imgdat.lz_decompress(packed_written) != imgdat.lz_decompress(payload):
             raise SystemExit(f"IMG.DAT asset {asset} failed repack round trip")
 
+    from langrisser.l12_validate_composites import clear_standalone_prefixes
+
+    if lang.standalone_script_prompts:
+        inventory = json.loads((release.root / "l12_plane_consumers.json").read_text())
+        out = bytearray(clear_standalone_prefixes(
+            bytes(out), inventory["games"][game.code], lang.standalone_script_prompts))
     Path(args.out_exe).write_bytes(bytes(out))
     Path(args.out_img_dat).write_bytes(rebuilt)
     if args.report:

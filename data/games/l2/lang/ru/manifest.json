@@ -2,6 +2,7 @@
   "lang": "ru",
   "label": "Russian",
   "patch_suffix": "ru",
+  "standalone_script_prompts": ["button_prompt_prefix"],
   "patch_description": "Langrisser II RU script+font",
   "caps_font": "../../../../fonts/ter-u14n.bdf",
   "caps_font_size": 14,

@@ -31,6 +31,16 @@ the script starts at `(0x380, 0x10)`. Prefix source slots are 1502,
 150 and 1503. Current protection preserves the Japanese connector as well
 as the two button symbols; it does not translate the whole prompt.
 
+RU packs now select `standalone_script_prompts: ["button_prompt_prefix"]`:
+the fixed-size prefix is replaced with six NUL bytes and the entire translated
+instruction, including native icon references, lives in SCEN `0/102`.
+The existing copy loop sees an empty prefix and appends SCEN at the buffer
+start. No instructions, pointer positions or EXE sizes change. Packs without
+this option retain the original prefix. The complete RU stream is nine cells
+and 14 bytes including NUL; the source composite occupies 19 bytes. The gate
+requires both icons exactly once, counts blank controls as cells, and refuses
+to exceed the source byte footprint without a separately proven buffer bound.
+
 `l12_plane_consumers.json` records the literal and code signatures, source
 suffix and window bound. `l12_validate_composites` verifies the built
 EXE/FONT/SCEN combination, including phrase-expanded suffix bytes and total
