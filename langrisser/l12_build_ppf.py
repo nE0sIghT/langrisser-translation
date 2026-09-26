@@ -152,10 +152,13 @@ def main() -> None:
     run(*slot_args)
 
     font_dat = build / f"FONT.{lang.suffix}.DAT"
-    run("-m", "langrisser.l12_build_font",
+    font_args: list[object] = ["-m", "langrisser.l12_build_font",
         "--lang", args.lang, "--game", games[0], "--release", release.code,
         "--assignments", build_assignments,
-        "--out-font-dat", font_dat)
+        "--out-font-dat", font_dat]
+    for code in games:
+        font_args.extend(["--translation-root", f"{code}={roots[code]}"])
+    run(*font_args)
 
     injections = {}
     launcher_manifest = None

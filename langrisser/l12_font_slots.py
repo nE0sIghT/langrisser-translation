@@ -213,6 +213,29 @@ def survey(games: list[str], roots: dict[str, Path]):
     return still, ever, wanted
 
 
+def translation_roots(lang: str, game_root, release,
+                      overrides: list[str]) -> dict[str, Path]:
+    """Resolve the shared plane's corpus identically for allocation and writing."""
+    games = sorted(release.games)
+    roots = {
+        code: load_language(lang, load_game(code, game_root).lang_root, code).script_dir
+        for code in games
+    }
+    for value in overrides:
+        code, sep, root = value.partition("=")
+        if not sep or not code or not root:
+            raise SystemExit(f"--translation-root expects GAME=DIR, got {value!r}")
+        if code not in roots:
+            raise SystemExit(
+                f"--translation-root names {code!r}, not a game in "
+                f"{release.code}: {', '.join(games)}")
+        roots[code] = Path(root)
+    for code, root in roots.items():
+        if not root.is_dir():
+            raise SystemExit(f"{code} translation root is not a directory: {root}")
+    return roots
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -239,26 +262,9 @@ def main() -> None:
     protected_external = external_slots(release)
     out = Path(args.out) if args.out else lang.font_assignments
 
-    games = sorted(release.games) if hasattr(release, "games") else [game.code]
-    roots = {
-        code: load_language(
-            args.lang, load_game(code, args.game_root).lang_root, code
-        ).script_dir
-        for code in games
-    }
-    for value in args.translation_root:
-        code, sep, root = value.partition("=")
-        if not sep or not code or not root:
-            raise SystemExit(
-                f"--translation-root expects GAME=DIR, got {value!r}")
-        if code not in roots:
-            raise SystemExit(
-                f"--translation-root names {code!r}, not a game in "
-                f"{release.code}: {', '.join(games)}")
-        roots[code] = Path(root)
-    for code, root in roots.items():
-        if not root.is_dir():
-            raise SystemExit(f"{code} translation root is not a directory: {root}")
+    roots = translation_roots(args.lang, args.game_root, release,
+                              args.translation_root)
+    games = list(roots)
     still, ever, wanted = survey(games, roots)
     weighted = weighted_texts(games, roots)
 

@@ -47,7 +47,7 @@ The pre-existing README edit is not part of this work.
 | B1 | DONE | Issue 8: MAP scans all valid origins and singletons; 16 runs / 62 cells per game match exhaustive scanning. Identity repack preserves tilemaps and size. `9c7724c`, `0840485`, `f9e4bd7`. | Scanner and coverage-report scope complete. |
 | B2 | DONE | Reuse fixed target cells without overwriting untranslated MAP consumers; isolated UI builds pass. `c5c4cf9`. | Full-build and runtime checks remain in F. |
 | B3 | DONE | Actual SCEN replacement selection shared with inserter, including relocated/variant shared tables and pinned phrases. 24 native slots retained, no collisions; 1,450 target tiles. `7f5c8f7`. | Source matching checked across all 127 chunks; both SCEN budgets passed. |
-| B4 | TODO | FONT writer protects symbols and inventoried EXE literals, but a supplied stale CSV can still overwrite surviving SCEN slots. | Reuse B3's survey in the writer; use the same translation roots as allocation; reject collisions before output. |
+| B4 | DONE | FONT writer now reuses B3's survey and shared translation-root resolution; top-level build forwards the same roots to allocation and FONT writing. Valid 1,450-slot table passes; all 24 native SCEN and three EXE-prefix tiles remain byte-identical. | Stale CSV, different corpus and invalid game are rejected without changing an existing output file. Evidence: `B4-check/results.json` in the evidence directory. |
 | B5 | PARTIAL | Issue 7: button slots 1502/1503 and connector 150 preserved in both EXEs; signatures and output pixels checked. `fc08928`, `717df64`, `bdc793b`. | Complete external consumer inventory; translate the connector and validate the entire prompt plus appended SCEN text. Inventory explicitly remains incomplete. |
 | B6 | DONE | Issue 11: command-range loop and static copies use one five-cell allocation in both games; binary and pixel checks pass. `99a7c98`. | Scoped producer fix complete; runtime confirmation belongs to F2. |
 
@@ -90,7 +90,7 @@ The pre-existing README edit is not part of this work.
 
 ### Work order
 
-1. Finish B4, then the remaining B5 ownership/prompt work. A3 waits for the
+1. B4 is complete. Continue B5 ownership/prompt work. A3 waits for the
    user but does not block independent tasks.
 2. Finish A4 and C9, then C7/C8/C6 composition and UI fixes.
 3. Finish C2/C3/C4/C5 with the resulting font and contracts; maintain fixed-size

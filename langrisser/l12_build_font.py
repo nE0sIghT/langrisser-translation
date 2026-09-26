@@ -25,7 +25,8 @@ from langrisser.build_font import pick_fonts, render_tile
 from langrisser.engine import load_engine
 from langrisser.game import add_game_args, game_from_args
 from langrisser.l12_scen import MAX_SLOT
-from langrisser.l12_font_slots import external_slots, symbol_slots
+from langrisser.l12_font_slots import (external_slots, survey, symbol_slots,
+                                      translation_roots)
 from langrisser.release import add_release_args, release_from_args
 from langrisser.project import add_language_args, language_from_args
 
@@ -41,6 +42,9 @@ def main() -> None:
     ap.add_argument("--font-dat", default=None, help="Original plane.")
     ap.add_argument("--out-font-dat", required=True)
     ap.add_argument("--assignments", default=None)
+    ap.add_argument("--translation-root", action="append", default=[],
+                    metavar="GAME=DIR",
+                    help="Use the same release-game SCEN roots as slot allocation.")
     args = ap.parse_args()
 
     game = game_from_args(args)
@@ -61,6 +65,9 @@ def main() -> None:
     slots = len(data) // glyph.bytes_per_glyph
     protected_symbols = symbol_slots(game.font_map)
     protected_external = external_slots(release)
+    roots = translation_roots(args.lang, args.game_root, release,
+                              args.translation_root)
+    protected_scen, _ever, _wanted = survey(list(roots), roots)
     drawn = 0
     for row in csv.DictReader(table.open(encoding="utf-8")):
         slot, text = int(row["index_dec"]), row["char"]
@@ -70,6 +77,9 @@ def main() -> None:
         if slot in protected_external:
             raise SystemExit(f"slot {slot} is used by a preserved external literal; "
                              "re-run l12_font_slots")
+        if slot in protected_scen:
+            raise SystemExit(f"slot {slot} is used by surviving SCEN text; "
+                             "re-run l12_font_slots with the same translation roots")
         if slot > MAX_SLOT:
             raise SystemExit(
                 f"slot {slot} holds a tile no script string can name: the codec "
