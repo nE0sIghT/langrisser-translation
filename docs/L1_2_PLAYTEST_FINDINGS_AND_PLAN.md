@@ -26,9 +26,10 @@ complete; **PARTIAL** = some work remains; **TODO** = not implemented;
 implies runtime acceptance. Each fix is committed with its tracker update.
 
 Current checks: L1 2,417 records / zero validator findings; L2 14,959 records /
-82 sentence-pagination findings, using freshly generated `final-check-slots.csv`.
-Both games packed at original SCEN sizes before the last local text fixes;
-packing must be repeated for the next PPF. No new standard PPF has been built.
+82 sentence-pagination findings, using freshly generated `B5-slots.csv`.
+Both games packed at original SCEN sizes after the latest text/prompt fixes;
+isolated UI/FONT/composite checks also pass. This is not a full release build.
+No new standard PPF has been built.
 The pre-existing README edit is not part of this work.
 
 ### A. Evidence and renderer contracts
