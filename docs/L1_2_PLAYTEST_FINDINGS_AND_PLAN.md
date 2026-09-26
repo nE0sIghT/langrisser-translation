@@ -15,12 +15,110 @@ that update nor this document establishes release readiness. The earlier
 editorial completion gate did not include runtime acceptance, and these reports
 demonstrate why that distinction matters.
 
+## Execution tracker
+
+Updated: 2026-09-26. This is the authoritative current status. Findings below
+record the original defect and its evidence, not a second status ledger.
+
+Status vocabulary: **DONE** = scoped implementation and stated static checks
+complete; **PARTIAL** = some work remains; **TODO** = not implemented;
+**WAITING USER** = a specific runtime observation is required. DONE never
+implies runtime acceptance. Each fix is committed with its tracker update.
+
+Current checks: L1 2,417 records / zero validator findings; L2 14,959 records /
+82 sentence-pagination findings, using freshly generated `final-check-slots.csv`.
+Both games packed at original SCEN sizes before the last local text fixes;
+packing must be repeated for the next PPF. No new standard PPF has been built.
+The pre-existing README edit is not part of this work.
+
+### A. Evidence and renderer contracts
+
+| ID | Status | Work and result | Completion condition / next action |
+| --- | --- | --- | --- |
+| A1 | DONE | Original states and 40 artifact hashes retained in the evidence directory; old FONT and EXE matched against RAM. | Preserve originals during subsequent builds. |
+| A2 | DONE | L1 and L2 ordinary/special dialogue spans verified independently; briefing origins, page reset and 16 x 8 geometry documented in `L1_2_DISC_FORMAT.md`. Commit `af17f55`. | Scoped geometry evidence complete, not all caller bindings. |
+| A3 | WAITING USER | Issue 1: the supplied states do not capture the damaged quiz answer. The source tile is intact and the answer fits the mapped span. | User supplies a state on that answer; trace RAM glyph, uploaded pixels and draw packet. Do not guess a cause. |
+| A4 | TODO | Bind actual records to dialogue, quiz, choice, ending and composite consumers; finish usable-height, portrait and cursor contracts. | All supported contexts have evidence-backed limits, not only part-number defaults. |
+
+### B. Glyph ownership and inventories
+
+| ID | Status | Work and result | Completion condition / next action |
+| --- | --- | --- | --- |
+| B1 | DONE | Issue 8: MAP scans all valid origins and singletons; 16 runs / 62 cells per game match exhaustive scanning. Identity repack preserves tilemaps and size. `9c7724c`, `0840485`, `f9e4bd7`. | Scanner and coverage-report scope complete. |
+| B2 | DONE | Reuse fixed target cells without overwriting untranslated MAP consumers; isolated UI builds pass. `c5c4cf9`. | Full-build and runtime checks remain in F. |
+| B3 | DONE | Actual SCEN replacement selection shared with inserter, including relocated/variant shared tables and pinned phrases. 24 native slots retained, no collisions; 1,450 target tiles. `7f5c8f7`. | Source matching checked across all 127 chunks; both SCEN budgets passed. |
+| B4 | TODO | FONT writer protects symbols and inventoried EXE literals, but a supplied stale CSV can still overwrite surviving SCEN slots. | Reuse B3's survey in the writer; use the same translation roots as allocation; reject collisions before output. |
+| B5 | PARTIAL | Issue 7: button slots 1502/1503 and connector 150 preserved in both EXEs; signatures and output pixels checked. `fc08928`, `717df64`, `bdc793b`. | Complete external consumer inventory; translate the connector and validate the entire prompt plus appended SCEN text. Inventory explicitly remains incomplete. |
+| B6 | DONE | Issue 11: command-range loop and static copies use one five-cell allocation in both games; binary and pixel checks pass. `99a7c98`. | Scoped producer fix complete; runtime confirmation belongs to F2. |
+
+### C. Layout, UI composition and typography
+
+| ID | Status | Work and result | Completion condition / next action |
+| --- | --- | --- | --- |
+| C1 | DONE | Issue 4: conservative 14-cell dialogue width; 16 x 8 briefing in both packs. Reflow retains wording and non-layout controls. `af17f55`, `b9d2e16`, `7f5c8f7`. | Scoped defaults/reflow complete; per-context limits remain A4. |
+| C2 | PARTIAL | L1 pagination passes current validator after JP-checked corrections. L2 retains 82 findings. | Review every remaining boundary without shortening meaning; regenerate allocation, rewrap and validate to a stable result. |
+| C3 | TODO | Issue 3: short briefing prose pages remain separate. | Identify title/prose/objectives and deliberate scene boundaries; consolidate prose only within approved boundaries, using eight rows. |
+| C4 | PARTIAL | Issue 13: L1 scenario 3 title joined; two L2 title overflows fixed. `ba9fa56`. | Audit every title and add title-specific layout validation; no generic prose wrapping of objectives. |
+| C5 | TODO | Issue 9: final word-level spacing audit not implemented. | Audit actual tile sequences after final wrapping, including macros and punctuation; preserve the phrase expansion invariant. |
+| C6 | PARTIAL | Issue 8: SAVE heading translated and pixel-checked in both isolated builds. `c7ad228`. | Finish corrupt/unavailable-card and next/continue messages; resolve entry 6 fragment in its assembled screen before translating it. |
+| C7 | TODO | Issue 12: class confirmation appends a suffix to the actual converted class name and overflows. | Model the whole message, every selectable class and name; fix wording/layout and validate converter widths, not generic tiler widths. |
+| C8 | TODO | Issue 10: level-up fragments use gendered wording and are not checked as a composed screen. | Trace composition, cover all names/stats/deltas/skills and adopt gender-safe complete templates. |
+| C9 | TODO | Dynamic `<pair>` and `<number>` maxima are still guessed by the layout helper. | Derive per-consumer expansions and validate complete composed streams, including C7/C8 and button prompts. |
+
+### D. Japanese-based editorial review
+
+| ID | Status | Work and result | Completion condition / next action |
+| --- | --- | --- | --- |
+| D1 | DONE | Issue 5: pilgrimage and generic commander-healing wording corrected against JP. `9b275e7`, `906a897`. | These two local findings only; no compression debt incurred. |
+| D2 | TODO | Issue 6: masculine insult directed at Jessica remains; recipient reuse is unresolved. | Trace event recipients and choose wording valid for the actual target set; record evidence. |
+| D3 | TODO | Full L1 contextual review has not been reopened record by record. | Extend review evidence with addressee, recipient scope and assembled context; review each scenario/UI unit, recording any compression debt. |
+
+### E. Independent movie subtitles
+
+| ID | Status | Work and result | Completion condition / next action |
+| --- | --- | --- | --- |
+| E1 | PARTIAL | Issue 2: filesystem audit finds 21 STRs and separate MOVIE.EXE; the old format count says 22. | Reconcile count, identify L1/L2 membership and voiced content, and trace playback/skip/return/frame timing. |
+| E2 | TODO | No proven subtitle rendering or packing implementation. | Prove overlay or fixed-budget re-encode, author JP transcript/translation/timing, integrate build and coverage checks without disc growth. |
+
+### F. Build and user acceptance
+
+| ID | Status | Work and result | Completion condition / next action |
+| --- | --- | --- | --- |
+| F1 | PARTIAL | Resolved-slot FONT and SCEN built independently; preserved tiles byte-identical; both SCEN sizes unchanged. Review HTML regenerated. | Latest corpus, stable assignments, all applicable validators, full standard build, fixed-size/roundtrip checks. Never waive failures to emit a PPF. |
+| F2 | TODO | No updated PPF submitted for this remediation. | Produce only `patches/langrisser_1_2_ru.ppf`; give a numbered test list for the 13 findings and changed shared paths. User performs runtime checks. |
+| F3 | TODO | No runtime acceptance for this remediation. | Record each user result against its finding; fix failures, rebuild the same PPF; close only individually confirmed findings. |
+
+### Work order
+
+1. Finish B4, then the remaining B5 ownership/prompt work. A3 waits for the
+   user but does not block independent tasks.
+2. Finish A4 and C9, then C7/C8/C6 composition and UI fixes.
+3. Finish C2/C3/C4/C5 with the resulting font and contracts; maintain fixed-size
+   packing and text/control preservation checks throughout.
+4. Complete D2/D3 against JP and the actual recipient contexts, not speaker
+   gender alone. Keep meaningful shortening in `docs/COMPRESSION_DEBT.md`.
+5. Complete E1/E2 as an independent player task; do not treat SCEN coverage as
+   movie coverage. Investigation may proceed in parallel with text work.
+6. Complete F1/F2/F3. Before each fix commit update its row with checks and
+   remaining work. When blocked, name the missing evidence and take the next
+   independent row. Do not replace the tracker with an appended session diary.
+
+## Acceptance rule
+
+Each of the 13 findings must have a root cause, affected-consumer inventory,
+implemented correction, reproducible static check and a separately recorded
+user runtime result. Passing `l12_validate` alone does not establish this:
+it still lacks context-specific dynamic expansion and skips unchanged source
+records. The current 14-cell limit is deliberately conservative, not a claim
+that every caller has the same window. Do not close parent work merely because
+one local example works.
+
 ## Evidence and reproducibility
 
 - Original files: `work/l1/extracted/`, `work/l2/extracted/` and the release's
   original data track under `iso/l1-2-ps1-jp/`.
-- Existing build, dated August 22: `work/build/l1-2-ps1-jp/`. No rebuild was
-  performed during this investigation.
+- Existing build, dated August 22: `work/build/l1-2-ps1-jp/`. No full standard rebuild was
+  performed; isolated FONT/UI/SCEN verification outputs live in the evidence directory.
 - Runtime evidence: `work/sstates/SLPM-86798_2.sav` (SAVE), `_3.sav`
   (Hawking's class preview), `_4.sav` (scenario 3 title).
 - Derived evidence: `work/l1-2/playtest-20260920/`. `inspect_states.py` extracts
@@ -50,7 +148,10 @@ State SHA-256 values:
 | 3 | `4985b88004280b8d0f46561305c759e0183bef7b7e98c2f90916e2ed17457ac7` |
 | 4 | `f4c7da46d193340222d432cdf86f393e35e8f027bb3980556b298cba6fbf2ed9` |
 
-## Findings by reported issue
+## Original findings and supporting evidence
+
+This section describes the reported baseline. Current completion status lives
+only in the execution tracker above; historical counts are not current gates.
 
 ### 1. Damaged final letter in a quiz answer — unresolved runtime cause
 
@@ -354,290 +455,3 @@ there is no separate title-layout validator to reject an unnecessary split or
 recompute centering after font changes. Review every title page and generate
 or validate its layout from semantic title text and the renderer contract.
 Do not enable ordinary prose wrapping for title/objective pages as a shortcut.
-
-## Systemic plan and dependencies
-
-### Progress tracker
-
-Updated: 2026-09-25. Static investigation and MAP inventory repairs are in
-progress; the existing PPF has not been rebuilt or accepted as a fix.
-
-| Step | Status | Evidence and remaining work |
-| --- | --- | --- |
-| 1. Evidence and renderer contracts | IN PROGRESS | SHA-256 and sizes of 40 source/build/state files preserved in `work/l1-2/playtest-20260920/baseline-sha256.json`. L2 dialogue and briefing spans verified below. Quiz capture, recipient dispatch and complete cursor/height contracts remain open. |
-| 2. Ownership and allocation | IN PROGRESS | MAP scan covers every origin and reserves untranslated consumers. Reusing fixed target glyphs resolves the exposed allocation deficit. Complete external-consumer inventory remains open. |
-| 3. Layout and composition | PENDING | Requires consumer contracts and actual converter widths. |
-| 4. Corpus reflow and typography | PENDING | Requires the corrected shared allocation and layout. |
-| 5. Contextual editorial review | PENDING | Earlier proofreading is not runtime/context acceptance. |
-| 6. FMV subtitles | PENDING | Selection, player, timing and fixed-size implementation remain open. |
-| 7. Release/runtime gates | PENDING | No corrected patch submitted for runtime acceptance yet. |
-
-#### Step 1: verified L2 strip geometry
-
-The original `work/l2/extracted/LANG2.EXE` confirms these paths independently
-of L1. Instruction words were read back from the executable using its load
-address; the existing disassembly was used to follow arguments and branches.
-
-| Consumer | L2 entry | Confirmed mapped span | Evidence |
-| --- | --- | --- | --- |
-| Ordinary dialogue | `0x80031C30` | 14 cells, four strips | `0x80031D48` loads 14 into `s0`; calls to `0x8001B964` pass it as argument 5. Destination rows are 1, 3, 5, 7; texture rows are `0x80`, `0x90`, `0xA0`, `0xB0`. |
-| Special dialogue branch | `0x80031C30` | 15 cells, three strips | `0x80031CDC` subtracts `0x63`, followed by unsigned comparison with 2; `0x80031CF4` also requires the global at `gp+0xAFC` to be zero. `0x80031D08` loads 15; destination rows are 2, 4, 6. |
-| Briefing | `0x8005E8E0` | 16 cells, eight strips | `0x8005E948` loads 16 into `s3`; `0x8005E9B8` passes it to `0x8001B964`. The loop increments destination row by 3 and texture row by 16, bounded by 8 at `0x8005E9C0`; part 7 is selected at `0x8005E9DC`. |
-
-The strip helper reads argument 5 at `0x8001B9D8` after allocating a
-`0x40`-byte frame, then converts the cell count to 8-pixel tile coverage using
-`ceil(3 * cells / 2)`. Thus 14 cells cover 21 tiles (168 pixels), and 16 cover
-24 tiles (192 pixels). This agrees with the 12-pixel plane geometry.
-
-L2's special states are `0x63/0x64`, unlike L1's `0x15/0x16`; consumer
-selection cannot copy those state IDs between games. These strip counts do
-not yet prove usable prose height or first/subsequent-page cursor origins.
-Record-to-caller bindings remain open, so the candidate counts above are
-still not counts of confirmed runtime failures.
-
-#### Step 2: MAP inventory and allocation checks
-
-`l12_map.harvest` now scans every valid 2x2 origin, rejects overlapping
-character footprints and groups runs without assuming even coordinates.
-The UI builder requests single-cell runs as well as longer strings and
-reserves every code in an untranslated MAP run. Reserved codes are excluded
-from both named reusable cells and unnamed cells previously treated as blank.
-
-Verification against both original MAP files found 16 runs containing 62
-characters each. Expanded run coordinates match an exhaustive per-coordinate
-scan exactly. Repacking identity replacements preserves the file length and
-all decoded tilemaps. Newly covered locations include entry 5 at `(0,9)`,
-entry 6 at `(1,0)`, and isolated numeric cells at odd rows in entries 5 and 8.
-
-The isolated UI builds now reject the existing allocation: L1 needs 68 cells
-with 64 available; L2 needs 67 with 65 available. This is an exposed ownership
-deficit, not a completed UI fix. No symbols were released to bypass it and
-the standard PPF remains unchanged. Next: complete the producer inventory,
-translate complete MAP labels and prove which native cells their replacements
-release. The other consumers in issue 8 and the other plan steps remain open.
-
-Committed fixes: `9c7724c` covers MAP origins; `0840485` protects untranslated
-MAP codes. The UI report now records every MAP run's coordinates, codes,
-source, target and translated/preserved status, including when allocation
-fails. Both failure reports were checked: 16 runs, 62 cells, and every preserved
-MAP code included in the reserved set. Reports are under
-`work/l1-2/playtest-20260920/ui-check/`.
-
-Additional uncovered MAP messages include corrupted data (entry 2) and save
-failure (entry 12). Entry 6 is a three-cell fragment and needs its surrounding
-screen composition established before translation. Preserved status is a
-coverage fact, not editorial approval to leave a label untranslated.
-
-Allocation follow-up (2026-09-22): four target tiles already drawn by the
-fixed-label producers were unnecessarily duplicated by ordinary strings.
-The allocator now reuses their reserved codes: 1, 10, 11 and 12. Code 0 is
-excluded because it terminates strings. Conflicting fixed-cell definitions
-are rejected. Both isolated UI builds pass with this reuse (L1: zero spare
-cells; L2: two). All 33 preserved MAP glyphs match their source pixels
-byte-for-byte. EXE/MAP lengths remain unchanged; compressed IMG outputs
-shrink from 439404 to 437948 and from 600072 to 598932 bytes respectively.
-This removes the allocator blocker without releasing any additional native
-glyphs; missing translations and full consumer coverage remain open.
-
-#### Step 2: native plane symbols
-
-The allocator now preserves the font map's explicit `symbol` role instead
-of treating its empty Unicode field as an unused tile. Both the selected map
-and the game's native map contribute protected slots. The FONT writer also
-rejects assignments to native symbols, so a stale assignment CSV cannot
-bypass the allocator's protection.
-
-Verification on 2026-09-22: allocation produced 1,461 target slots; the two
-button icons (1502 and 1503) retained byte-identical 18-byte tiles in the
-rebuilt FONT. The old shipped assignment table was rejected before output
-because it overwrites slot 1502. Diagnostic outputs are
-`work/l1-2/playtest-20260920/symbol-protected-slots.csv` and
-`symbol-protected.FONT` in the same directory.
-
-Issue 7 remains open for complete-prefix translation and assembled-message
-validation. Symbol protection alone does not establish complete liveness.
-
-External-literal follow-up (2026-09-22): the release now records the two
-button-prefix consumers in `data/releases/l1-2-ps1-jp/l12_plane_consumers.json`.
-Both allocation and FONT writing check each original EXE signature and decoded
-slot sequence before preserving slots 1502, 150 and 1503. A stale or mismatched
-inventory fails explicitly. Allocation and font generation were exercised;
-all three original tiles are byte-identical and absent from the target slot
-table. The inventory explicitly remains incomplete, and the preserved linking
-character remains Japanese until the entire prefix is translated.
-The top-level builder forwards its selected release to the FONT writer as
-well as to allocation, so both stages use the same consumer inventory.
-
-Implementation commits so far: `9c7724c` (MAP origins), `0840485` (MAP
-reservations), `f9e4bd7` (coverage reporting), `fc08928` (native symbols),
-`c5c4cf9` (reuse fixed target cells). No standard PPF has been rebuilt from
-these partial changes.
-
-### Execution order
-
-#### Surviving SCEN glyphs
-
-The allocator no longer sacrifices rare glyphs used by untranslated SCEN
-records. Verification on 2026-09-25 found 1,314 target slots and 160 surviving
-native slots with zero overlap. This is a bounded guarantee for consumers
-covered by `survey`, not proof of complete EXE/bitmap ownership.
-
-Validation against this assignment table exposes 13 width errors in L1 and
-187 in L2 under the existing, still incorrect geometry settings. The reports
-are `work/l1-2/playtest-20260920/validate-protected.l1.txt` and `.l2.txt`.
-These require the planned layout/reflow work; no text has been shortened to
-avoid the failures and the existing standard PPF is unchanged.
-
-#### Implemented code-built command-range label
-
-L1's loop loads the source base at `0x80039298` (EXE offset `0x29A98`);
-L2 independently has the same loop at `0x80037B38` (offset `0x28338`). It calls
-`0x8001B208` in L2, increments `s0` and stops at five cells. Both signatures
-are checked before changing the base immediate. Offsets live with the same
-semantic label as the existing static-map copies in `l12_exe_layout.json`.
-
-The shared packer reserves five contiguous writable small-font slots and
-uses them for both static and code-built versions of the label. Their letters
-are reusable by the normal small-font allocator. Isolated builds for both games
-pass. Reading the resulting EXEs confirms that loop arithmetic and static
-tables select slots 77..81; reading the compressed output atlas confirms the
-five intended glyph bitmaps. Native slots `0x30..0x34` remain byte-identical.
-This addresses the reported missing producer; it does not prove every other
-code-built label has been inventoried or provide runtime acceptance.
-
-1. **Freeze evidence and complete the remaining runtime attribution.** Preserve
-   the existing states/artifact hashes; capture the quiz defect, resolve event
-   recipients for reused battle lines, and verify L2's corresponding callers.
-   Record renderer contracts for ordinary dialogue, quiz questions, quiz
-   choices, briefing title/narration/objectives, endings and composite UI.
-   A contract includes texture/destination spans, first/subsequent-page origins,
-   usable rows, cursor/portrait reservations and the actual text converter.
-2. **Repair inventories and allocation guarantees.** Unify native-glyph
-   ownership across SCEN, EXE literal streams, converter tables, static maps,
-   code-built labels, MAP, bitmaps and movie-related consumers. Preserve icons;
-   account for untranslated consumers before any slot is reclaimed. Expose
-   coverage gaps rather than silently returning a successful partial UI build.
-3. **Implement context-aware layout and composition checks.** Use consumer
-   contracts in wrapping, validation and review rendering. Expand dynamic
-   fragments with real per-context maxima, including class/name encodings and
-   numeric fields. `<pair>` is not always a four-cell player name; `<number>`
-   is not always bounded by the current two-cell assumption. Validate the
-   assembled output, not just each stored record independently.
-4. **Reflow and audit the whole corpus with the final font.** Fix generated
-   spacing and repaginate prose without removing meaning or controls. Handle
-   titles/objectives explicitly. Iterate allocation and layout until the font
-   and encoded widths used by validation are exactly those shipped. Report all
-   affected L1/L2 records; regression-test the shared font in both games.
-5. **Reopen editorial acceptance with screen context.** Review L1's entire
-   script and shared UI against JP with speaker, addressee, recipient scope,
-   grammatical role and assembled-screen evidence. Fix the underlying review
-   process for the tutorial address, pilgrimage, insults, level-up and class
-   change. Use neutral reusable wording where runtime targets vary, not guessed
-   gender. Populate durable review evidence rather than relying on a blanket
-   completion claim in an uncommitted ledger.
-6. **Build the independent FMV subtitle path.** Complete movie/player analysis,
-   choose a proven fixed-size implementation, author JP-based transcripts and
-   translations with frame timing, and integrate movie coverage into release
-   validation. This can be designed alongside text work but must obey the same
-   disc-growth invariant.
-7. **Run release and runtime gates.** Preserve original PS1 file sizes, catalog
-   constraints, controls, audio and font ceilings. Run applicable L1/L2
-   roundtrips, completeness, composition, typography and build checks, plus
-   the repository's mandatory checks before any overall success claim. Test
-   every renderer/producer family, branches and boundary lengths; then replay
-   the reported scenarios from a fresh boot or compatible in-game save.
-   Old emulator states retain RAM/VRAM and cannot alone prove a rebuilt patch
-   was loaded. Keep the original states as evidence, not as the sole acceptance
-   path for new artifacts.
-
-## Acceptance and open evidence
-
-Layout correction in progress (2026-09-25): both RU packs now limit part 5
-to 14 cells, the conservative intersection of the verified ordinary and
-special dialogue spans, without increasing the existing three-row limit.
-Part 7 now uses 16 x 8 in both games. First/subsequent briefing origins and
-control dispatch were checked in both original EXEs; durable evidence is in
-`L1_2_DISC_FORMAT.md`. This fixes the unsafe defaults, not the still-open
-per-caller binding or dynamic-substitution model. Corpus reflow and fixed-size
-packing checks must follow before a new standard PPF is offered for testing.
-
-Corpus reflow pass: 222 L1 and 3,086 L2 records changed using the protected
-font assignment table. A before/after comparison confirms identical text and
-non-layout controls after removing whitespace and layout tags. Repeating
-rewrap reports zero changes in both games. Existing authored page boundaries
-were retained; short narration pages have not yet been consolidated.
-
-L1 insertion succeeds at its original 530,432 bytes. L2 insertion currently
-fails the fixed-size gate by 18,432 bytes; no output disc or new standard PPF
-was produced. Do not solve this by restoring sacrificed live glyphs, growing
-the file or deleting meaning. Review native liveness against the actual
-shared-table relocation and phrase rebuild before considering text changes.
-Current validation reports 8 L1 and 85 L2 issues, mainly sentence pagination;
-the remaining width failures include ending/objective parts and laid-out
-titles. Logs: `validate-reflow.*.txt` and `insert-reflow.*.log` in the evidence
-directory. This is a committed intermediate reflow, not release acceptance.
-
-Follow-up: the fixed-size failure above is resolved without shortening text.
-The allocator now shares the inserter's source-identity matching, physical
-shared-table mapping and unchanged-record filtering. It also respects the
-phrase rebuilder's pinned entries rather than reserving every discarded JP
-phrase. Explicit native glyph references in rewritten text remain protected.
-The old survey both over-reserved discarded phrases and lacked the inserter's
-handling of alternate/relocated shared tables; its 160-slot result was not an
-exact model of what the build retains.
-
-Verification: shared resolution and edited-record selection are unchanged in
-all 21 L1 and 106 L2 chunks. The corrected survey retains 24 native slots,
-none assigned to target text, and allocates 1,450 target tiles. The resulting
-FONT preserves those 24 tiles plus all three inventoried EXE-prefix tiles
-byte-for-byte. Reflow with this table changes a further 7 L1 and 491 L2 rows;
-both SCEN outputs now pack at their exact original sizes (530,432 and
-2,232,320 bytes), without relocating chunks. L2 correctly leaves 395 shared
-records with nonmatching source variants alone. Remaining validator failures:
-6 L1 sentence-page boundaries; 84 L2 findings, including two oversized titles.
-These are not waived and the standard PPF remains unchanged.
-
-Title layout corrections: L1 `002/7/0` now keeps the short scenario title
-on one line (15 cells including its authored padding/brackets). L2 `008/7/0`
-loses one padding cell (16 total); `029/7/0` puts its long unchanged title
-on two rows (7 and 10 cells). All three first pages fit 16 x 8 under the
-resolved protected table. No title words or scenario-number controls changed.
-Runtime acceptance is still pending.
-
-L1 `003/5/17,54`: reordered the gift explanation to keep the cross on the
-same page as its delivery. Original JP identifies the Salrath residents,
-cross and gratitude for rescue from bandits; all remain. The three prose
-rows measure 14/12/12 cells, with the player-name introduction unchanged.
-
-L1 `005/5/34`: moved the consequence to its own complete sentence/page
-instead of stranding its last word. JP's urgency, recovery of Langrisser,
-sealing evil and warning of trouble all remain; no wording is shortened.
-
-L1 `013/5/49`: moved the page break to the existing subordinate-clause
-comma after the resurrection, rather than between the preposition and
-victory. Text, named-character reference and meaning are unchanged; both
-halves fit their page budgets.
-
-L1 quiz `020/5/3,8`: reordered the introductory question sentence so the
-page break follows a clause comma. Original JP's several questions and
-testing whether the hero can really save the world remain, without adding
-archaic diction or shortening meaning. The quiz's post-page blank/line
-prefix is retained. Rows fit 14 cells under the resolved table.
-
-Closure requires each of the 13 reports to link to a root cause, the complete
-affected consumer set, the implemented correction and a regression check.
-Passing the current `l12_validate` is insufficient: it shares the faulty
-geometry assumptions and skips records identical to source, so it is not an
-independent runtime or translation-completeness proof.
-
-Already established: L1 dialogue/briefing width mismatches; authored title
-break; EXE prompt glyph reassignment; odd-origin MAP omissions and missing
-SAVE translation; code-built card label; converted-class composition overflow;
-an internal singleton spacing discontinuity; authored editorial defects; and
-the absence of an FMV subtitle build stage.
-
-Still open: the precise runtime damage to the final quiz letter; complete
-caller-to-record bindings and usable heights; remaining L2 renderer contracts
-and producer addresses; reusable insult recipient sets; movie-to-game bindings,
-transcripts/timing and a proven subtitle implementation. These are explicit
-investigation tasks, not confirmed fixes or reasons to patch individual lines.
