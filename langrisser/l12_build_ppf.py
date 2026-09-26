@@ -214,6 +214,14 @@ def main() -> None:
                 "--report", ui_report)
             ui_data = json.loads(ui_report.read_text(encoding="utf-8"))
 
+        run("-m", "langrisser.l12_validate_composites",
+            "--lang", args.lang, "--game", game, "--release", release.code,
+            "--exe", src_exe if args.skip_ui else out_exe,
+            "--scen", out_scen, "--font-dat", font_dat,
+            "--assignments", build_assignments,
+            "--translation-root", roots[game],
+            "--report", build / f"composites.{game}.{lang.suffix}.json")
+
         # The disc launcher is shared by both games but samples its menu
         # texture from L2's IMG.DAT.  Apply it only after every ordinary L2
         # bitmap/font edit, so there is one final archive to inject.

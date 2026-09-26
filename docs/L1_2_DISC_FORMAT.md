@@ -15,6 +15,30 @@ Redump entry for `SLPM 86798 / SLPS 00897 / SLPS 01822` (data track `b2ebdb90`,
 
 ## Disc layout
 
+### Static button-prompt composition
+
+L1 `0x8005FC58` and L2 `0x8005E174` copy exactly six bytes from
+`0x8007EB5C` / `0x8007F040` to `sp+0x18`. The `lwl/lwr` pair copies
+four bytes and two byte loads/stores copy the remaining two, including NUL.
+These are fixed-size copies, not a string-length-based read. Extending the
+literal does not extend the copy.
+
+L1 `0x8005FE94` / L2 `0x8005E3A8` copy the stack string to a global
+message buffer, overwrite its terminating NUL with part 0 record `0x67`
+(one-based, pack record 102), and copy that suffix through its NUL.
+The strip lengths are 14 cells at `0x8005FF0C` / `0x8005E420`;
+the script starts at `(0x380, 0x10)`. Prefix source slots are 1502,
+150 and 1503. Current protection preserves the Japanese connector as well
+as the two button symbols; it does not translate the whole prompt.
+
+`l12_plane_consumers.json` records the literal and code signatures, source
+suffix and window bound. `l12_validate_composites` verifies the built
+EXE/FONT/SCEN combination, including phrase-expanded suffix bytes and total
+cell count, before disc injection. This is a bounded static-prompt gate,
+not support for arbitrary dynamic controls or a complete external-consumer
+inventory. The missing source record in L2 chunk 106 is reported explicitly;
+its runtime reachability is not inferred from absence.
+
 ### Script window geometry verified in the original executables
 
 The ordinary dialogue mapper uses 14 cells (L1 `0x800332F8`, L2

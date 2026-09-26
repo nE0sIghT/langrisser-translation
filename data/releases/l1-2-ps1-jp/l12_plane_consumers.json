@@ -8,7 +8,31 @@
         "offset": "0x6f35c",
         "expected_hex": "fbf6a0fbf700",
         "status": "preserve",
-        "slots": [1502, 150, 1503]
+        "slots": [
+          1502,
+          150,
+          1503
+        ],
+        "composition": {
+          "part": 0,
+          "record": 102,
+          "source_hex": "4a193194f9aaa36fb0f703d586",
+          "width_cells": 14,
+          "code_signatures": [
+            {
+              "offset": "0x5046c",
+              "expected_hex": "0880053c5ceba5240300a2880000a2980400a3800500a4801b00a2ab1800a2bb1c00a3a31d00a4a3"
+            },
+            {
+              "offset": "0x506c0",
+              "expected_hex": "21200000d656000c67000524"
+            },
+            {
+              "offset": "0x5070c",
+              "expected_hex": "0e0002241000a2af2120000201000524010006243d71000c10000724"
+            }
+          ]
+        }
       }
     ],
     "l2": [
@@ -18,7 +42,31 @@
         "offset": "0x6f840",
         "expected_hex": "fbf6a0fbf700",
         "status": "preserve",
-        "slots": [1502, 150, 1503]
+        "slots": [
+          1502,
+          150,
+          1503
+        ],
+        "composition": {
+          "part": 0,
+          "record": 102,
+          "source_hex": "4a193194f9aaa36fb0f703d586",
+          "width_cells": 14,
+          "code_signatures": [
+            {
+              "offset": "0x4e988",
+              "expected_hex": "0880053c40f0a5240300a2880000a2980400a3800500a4801b00a2ab1800a2bb1c00a3a31d00a4a3"
+            },
+            {
+              "offset": "0x4ebd4",
+              "expected_hex": "212000000c57000c67000524"
+            },
+            {
+              "offset": "0x4ec20",
+              "expected_hex": "0e0002241000a2af212000020100052401000624596e000c10000724"
+            }
+          ]
+        }
       }
     ]
   }
