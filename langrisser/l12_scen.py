@@ -114,25 +114,11 @@ def offset_table(seg: bytes) -> list[int] | None:
 
 
 def split_strings(part: bytes) -> list[bytes]:
-    """Strings of a part, keeping bank escapes whole so `0x00` never splits one."""
-    out: list[bytes] = []
-    cur = bytearray()
-    i = 0
-    while i < len(part):
-        v = part[i]
-        if v == 0:
-            out.append(bytes(cur))
-            cur = bytearray()
-            i += 1
-        elif BANK_FIRST <= v <= BANK_LAST and i + 1 < len(part):
-            cur += part[i:i + 2]
-            i += 2
-        else:
-            cur.append(v)
-            i += 1
-    if cur:
-        out.append(bytes(cur))
-    return out
+    """Match the EXE's bytewise NUL scan, including malformed bank sequences."""
+    if not part:
+        return []
+    strings = part.split(b"\0")
+    return strings[:-1] if part.endswith(b"\0") else strings
 
 
 def build_table(blocks: list[bytes]) -> bytes:
@@ -147,7 +133,13 @@ def build_table(blocks: list[bytes]) -> bytes:
 
 def join_strings(strings) -> bytes:
     """A part: every string NUL-terminated, back to back."""
-    return b"".join(bytes(s) + b"\x00" for s in strings)
+    out = bytearray()
+    for index, string in enumerate(strings):
+        raw = bytes(string)
+        if b"\0" in raw:
+            raise ValueError(f"SCEN record {index} contains an embedded NUL")
+        out += raw + b"\0"
+    return bytes(out)
 
 
 @dataclass(frozen=True)
@@ -523,6 +515,8 @@ class Writer:
         takes = CONTROLS[code][1]
         if takes != bool(arg):
             raise ValueError(f"<{body}> has the wrong shape for control {code}")
+        if takes and int(arg) == 0:
+            raise ValueError(f"<{body}> would embed a NUL in a SCEN record")
         return bytes((code, int(arg))) if takes else bytes((code,))
 
 

@@ -191,6 +191,12 @@ def main() -> None:
                 continue          # untranslated, nothing to check
             checked += 1
             where = f"chunk {chunk.index} part {pi} #{si}"
+            try:
+                writer.encode(text)
+            except ValueError as exc:
+                print(f"{where}: cannot encode record: {exc}")
+                problems += 1
+                continue
             was, now = references(reader, source), references(reader, text)
             if was != now:
                 print(f"{where}: references differ\n    was {was}\n    now {now}")

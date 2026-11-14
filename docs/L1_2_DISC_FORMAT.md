@@ -51,6 +51,17 @@ its runtime reachability is not inferred from absence.
 
 ### Script window geometry verified in the original executables
 
+SCEN record boundaries are bytewise NUL boundaries. The lookup loops at
+L1 `0x80015B94` and L2 `0x80015C6C` advance one byte at a time until
+zero; they do not skip glyph-bank or control operands. Consequently an
+embedded zero, even as an operand, splits a stored record. A direct text
+interpreter may understand the same byte sequence as a glyph, but it cannot
+be stored that way in these indexed SCEN strings. The writer uses nonzero
+canonical bank encodings and rejects zero control operands; part assembly
+rejects embedded NULs independently. Both original corpora contain none.
+The reader now matches the lookup scan rather than treating bank escapes as
+an exception to record termination.
+
 Level-up messages are assembled by L1 `0x8003898C` and L2 `0x8003722C`.
 They copy shared record 52, append a row separator, then copy record 53 and
 append another separator. The row helpers `0x800388FC` / `0x8003719C`
