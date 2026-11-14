@@ -65,4 +65,4 @@
 6	<blank>・все командиры окаменели
 
 # part 7  1 strings
-0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank><blank>「<blank>Город изваяний<blank>」<wait><page><blank>Дигос был повержен. Но это<line>стало лишь прологом новой битвы.<wait><page><blank>После снятия печати зло<line>пробудилось.<wait><page><blank>Следуя за ним, Ледин и его<line>спутники пришли в город, жители<line>которого были обращены в камень.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・разбить всех врагов<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・гибель Ледина<line><blank>・все командиры окаменели<wait><page>
+0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank>「<blank>Город изваяний<blank>」<wait><page><blank>Дигос был повержен. Но это<line>стало лишь прологом новой битвы.<wait><page><blank>После снятия печати зло<line>пробудилось.<wait><page><blank>Следуя за ним, Ледин и его<line>спутники пришли в город, жители<line>которого были обращены в камень.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・разбить всех врагов<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・гибель Ледина<line><blank>・все командиры окаменели<wait><page>

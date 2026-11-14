@@ -36,7 +36,7 @@ from pathlib import Path
 
 from langrisser.game import add_game_args, game_from_args
 from langrisser.l12_rewrap import (LAID_OUT, LINE_BREAK, SENTENCE_END, layout_for,
-                                   name_table)
+                                   name_table, center_title_page)
 from langrisser.l12_scen import (Reader, Writer, load_assignments, merged_plane,
                                  read_chunks, slot_table)
 from langrisser.l12_sceninsert import read_pack
@@ -206,6 +206,21 @@ def main() -> None:
                 print(f"{where}: still Japanese: {left[:6]}")
                 problems += 1
             width, height = window(pi)
+            if pi == 7:
+                source_titles = sum("<number>" in page and "「" in page
+                                    for page in page_segments(layout, reader.inline_phrases(source)))
+                target_titles = sum("<number>" in page and any(mark in page for mark in ("「", "«"))
+                                    for page in page_segments(layout, text))
+                if source_titles != target_titles:
+                    print(f"{where}: scenario title count differs from source")
+                    problems += 1
+                for page in page_segments(layout, text):
+                    try:
+                        if center_title_page(layout, page, width) != page:
+                            raise ValueError("title indentation/splitting differs from its measured layout")
+                    except ValueError as exc:
+                        print(f"{where}: {exc}")
+                        problems += 1
             for n, page in enumerate(pages(layout, text)):
                 try:
                     widest = max(visible_cells(layout, line) for line in page)

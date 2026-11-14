@@ -1,5 +1,5 @@
 # part 7  1 strings
-0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank><blank><blank><blank><blank>「Путь владыки」<wait><page><blank>Взяв святой меч Лангриссер,<line>что, по преданию, даёт<line>безграничную силу, <pair><line>загорелся мыслью объединить<line>материк своею рукой.<wait><page><blank>Оставшись врагом Потомкам<line>Света и порвав с империей, они<line>пошли на замок Райгард в лоб.<wait><page><blank>А имперское войско собрало<line>для обороны всех четырёх<line>воевод.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・Уничтожить всех врагов<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・Гибель <pair><wait><page>
+0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank><blank><blank>「Путь владыки」<wait><page><blank>Взяв святой меч Лангриссер,<line>что, по преданию, даёт<line>безграничную силу, <pair><line>загорелся мыслью объединить<line>материк своею рукой.<wait><page><blank>Оставшись врагом Потомкам<line>Света и порвав с империей, они<line>пошли на замок Райгард в лоб.<wait><page><blank>А имперское войско собрало<line>для обороны всех четырёх<line>воевод.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・Уничтожить всех врагов<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・Гибель <pair><wait><page>
 
 # part 6  10 strings
 0	×УСЛОВИЯ ПОБЕДЫ

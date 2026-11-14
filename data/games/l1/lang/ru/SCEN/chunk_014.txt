@@ -78,4 +78,4 @@
 6	<blank>・гибель всех горожан
 
 # part 7  1 strings
-0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank><blank>「Крик злого дракона」<wait><page><blank>Вслед за пробуждением зла одно<line>за другим начали появляться<line>чудовища.<wait><page><blank>Сильнейший из них, злой<line>дракон, явился перед Ледином,<line>чтобы завладеть Лангриссером.<wait><page><blank>Защищая жителей города, Ледин<line>вступил с ним в бой.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・разбить дракона<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・гибель Ледина<line><blank>・гибель всех горожан<wait><page>
+0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank>「Крик злого дракона」<wait><page><blank>Вслед за пробуждением зла одно<line>за другим начали появляться<line>чудовища.<wait><page><blank>Сильнейший из них, злой<line>дракон, явился перед Ледином,<line>чтобы завладеть Лангриссером.<wait><page><blank>Защищая жителей города, Ледин<line>вступил с ним в бой.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・разбить дракона<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・гибель Ледина<line><blank>・гибель всех горожан<wait><page>

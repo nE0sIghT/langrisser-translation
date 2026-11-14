@@ -1,5 +1,5 @@
 # part 7  1 strings
-0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank>「Печальный натиск」<wait><page><blank><name:11>, девушка, рождённая от<line>демона и человека, угасла в<line>горькой битве брата с сестрой,<line>так и не оттаяв сердцем.<wait><page><blank>Перед медленно отворявшимися<line>воротами замка Вельзерия,<line>столицы Тьмы, все молчали.<wait><page><blank>Чувствуя безмолвное горе<line>друга, <name:10>и, <pair> дал<line>себе клятву: свалить <name:22>а.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・разбить <name:22>а<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・Гибель <pair><wait><page>
+0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank><blank>「Печальный натиск」<wait><page><blank><name:11>, девушка, рождённая от<line>демона и человека, угасла в<line>горькой битве брата с сестрой,<line>так и не оттаяв сердцем.<wait><page><blank>Перед медленно отворявшимися<line>воротами замка Вельзерия,<line>столицы Тьмы, все молчали.<wait><page><blank>Чувствуя безмолвное горе<line>друга, <name:10>и, <pair> дал<line>себе клятву: свалить <name:22>а.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・разбить <name:22>а<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・Гибель <pair><wait><page>
 
 # part 6  11 strings
 0	×УСЛОВИЯ ПОБЕДЫ

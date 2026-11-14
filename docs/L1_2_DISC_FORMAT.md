@@ -178,6 +178,18 @@ Thus all eight briefing rows are addressable on both first and subsequent
 pages. Blank title rows still count; this does not authorize merging authored
 title, objectives or scene boundaries.
 
+Scenario title bodies use this same 16-cell span. `l12_rewrap.center_title_page`
+only operates on a scenario-number page containing a bracketed title. It
+measures each title row through the shared layout, including separately
+expanded name references, and sets its left padding to `(16 - cells) // 2`.
+It rejects an unnecessary title split rather than guessing how to join the
+words; it never wraps objective or narration pages as a side effect. The validator uses the same routine and
+also checks that a source title has not disappeared. Across the RU packs,
+115 number cards contain 106 named titles and nine originally untitled cards.
+The two remaining multiline L2 titles need 18 and 17 cells when joined, so
+their breaks are necessary. Numeric-header substitutions have a separate,
+still-open context contract; title centering does not establish their bounds.
+
 Two games, one filesystem, one boot executable:
 
 ```text

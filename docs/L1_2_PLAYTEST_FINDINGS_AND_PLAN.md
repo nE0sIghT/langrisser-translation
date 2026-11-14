@@ -1,7 +1,7 @@
 # Langrisser I & II playtest findings and remediation plan
 
-Status: investigation and partial inventory fixes in progress; no corrected
-PPF built or runtime-accepted.
+Status: technical remediation in progress. Interim corrected PPF builds pass;
+runtime acceptance and the open technical items below remain outstanding.
 Recorded: 2026-09-20. Baseline: `f95dd253b5b372401a0f89edbc4f0a544fdd21c9`.
 
 This document records the first two scenarios of the user's L1 playtest,
@@ -65,7 +65,7 @@ The pre-existing README edit is not part of this work.
 | C1 | DONE | Issue 4: conservative 14-cell dialogue width; 16 x 8 briefing in both packs. Reflow retains wording and non-layout controls. `af17f55`, `b9d2e16`, `7f5c8f7`. | Scoped defaults/reflow complete; per-context limits remain A4. |
 | C2 | PARTIAL | Technical fit and punctuation-based editorial suggestions are now separate. Both packs pass existing technical checks; L2 retains 82 editorial suggestions. Wrapper and validator share one boundary-punctuation rule. | Review reading flow after A4/C9 establishes actual screen limits. `--strict-editorial` enables a separate editorial gate; suggestions do not prove overflow or establish how a page break originated. |
 | C3 | TODO | Issue 3: short briefing prose pages remain separate. | Identify title/prose/objectives and deliberate scene boundaries; consolidate prose only within approved boundaries, using eight rows. |
-| C4 | PARTIAL | Issue 13: L1 scenario 3 title joined; two L2 title overflows fixed. `ba9fa56`. | Audit every title and add title-specific layout validation; no generic prose wrapping of objectives. |
+| C4 | DONE | Audited 115 scenario-number cards: 106 bracketed titles and nine source cards without a title. Recentered 63 titles using actual font and nested-name widths in the verified 16-cell span, without changing wording. Two L2 titles genuinely need two rows (18/17 cells when joined). Wrapping and validation share the title-layout routine; malformed, oversized, uncentered or needlessly split titles fail. | Scoped title-body layout complete; numeric-header substitutions remain A4/C9. A second centering pass makes no changes. Evidence: `review-corrections/title-layouts.json`, `titles.validate.*.log`, `titles-build.log`. |
 | C5 | TODO | Issue 9: final word-level spacing audit not implemented. | Audit actual tile sequences after final wrapping, including macros and punctuation; preserve the phrase expansion invariant. |
 | C6 | PARTIAL | SAVE heading translated and pixel-checked. Full translations for corrupt-data and cannot-save messages fit their nine/eight MAP cells, but the current conservative UI allocator rejects their combined 77-code demand against 67 available codes. Proposals and failure log: `review-corrections/save-translations.tsv`, `save.l1.log`; working packs remain buildable. | Audit code ownership and storage options before increasing the allowed pool. This is an allocator-policy limit, not a proven physical format ceiling. Finish next/continue composition and resolve entry 6 in context; do not abbreviate meaning or sacrifice unconverted glyphs to bypass allocation. |
 | C7 | PARTIAL | Both packs now start the confirmation question with a line break in shared `0/74`. Actual EXE converter widths checked across all 255 class entries per game: at most 10 cells; question: 7 cells on its own row. The character-name introduction is unchanged. | Finish persistent assembled-message validation and the dynamic name-row contract in C9. Runtime check remains open; evidence: `review-corrections/class-confirmation.json`. |
@@ -158,8 +158,9 @@ one local example works.
 
 - Original files: `work/l1/extracted/`, `work/l2/extracted/` and the release's
   original data track under `iso/l1-2-ps1-jp/`.
-- Existing build, dated August 22: `work/build/l1-2-ps1-jp/`. No full standard rebuild was
-  performed; isolated FONT/UI/SCEN verification outputs live in the evidence directory.
+- Current standard build: `work/build/l1-2-ps1-jp/`. The August 22 build was
+  the investigation baseline; current build logs and isolated verification
+  outputs live in the evidence directory.
 - Runtime evidence: `work/sstates/SLPM-86798_2.sav` (SAVE), `_3.sav`
   (Hawking's class preview), `_4.sav` (scenario 3 title).
 - Derived evidence: `work/l1-2/playtest-20260920/`. `inspect_states.py` extracts

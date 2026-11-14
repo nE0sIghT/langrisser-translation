@@ -1,5 +1,5 @@
 # part 7  4 strings
-0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank>「Бой отгремел, день погас」<wait><page>Комментарий.<wait><page>
+0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line>「Бой отгремел, день погас」<wait><page>Комментарий.<wait><page>
 
 # part 6  11 strings
 0	×УСЛОВИЯ ПОБЕДЫ

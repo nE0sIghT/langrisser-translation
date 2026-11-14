@@ -1,5 +1,5 @@
 # part 7  2 strings
-0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank><blank>「Перехват: <name:14>」<wait><page><blank>Отбив корабль у чудовищ,<line><pair> со спутниками взял курс<line>прямо на Вельзерию. <blank>Водный<line>путь должен был вскоре привести<line>их к цели. <blank>Но тут к их борту<line>подошёл другой корабль.<wait><page><blank>В море вышел Полк Ледяного<line>дракона под началом имперской<line>воеводы <name:14>. Он должен был<line>задержать <pair> и его отряд.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・Победить <name:14><line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・Гибель <pair><wait><page>
+0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank>「Перехват: <name:14>」<wait><page><blank>Отбив корабль у чудовищ,<line><pair> со спутниками взял курс<line>прямо на Вельзерию. <blank>Водный<line>путь должен был вскоре привести<line>их к цели. <blank>Но тут к их борту<line>подошёл другой корабль.<wait><page><blank>В море вышел Полк Ледяного<line>дракона под началом имперской<line>воеводы <name:14>. Он должен был<line>задержать <pair> и его отряд.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・Победить <name:14><line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・Гибель <pair><wait><page>
 
 # part 6  11 strings
 0	×УСЛОВИЯ ПОБЕДЫ

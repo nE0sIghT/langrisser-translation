@@ -1,5 +1,5 @@
 # part 7  3 strings
-0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank>「Звезда, павшая в море」<wait><page><blank>Князь Тьмы <name:22> пал, и<line>угроза Тьмы отступила от мира.<wait><page><blank>Но Потомки Света всё ещё<line>сопротивлялись, и объединение<line>материка стояло на месте.<wait><page><blank>Чтобы покончить с ними разом,<line>империя вернулась с материка<line>Вельзерия в Райгард.<wait><page><blank>Однако в порту, куда они<line>наконец пришли, их уже поджидал<line>изготовившийся к бою отряд<line><name:8>а.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・разбить <name:8>а<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・Гибель <pair><wait><page>
+0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank>「Звезда, павшая в море」<wait><page><blank>Князь Тьмы <name:22> пал, и<line>угроза Тьмы отступила от мира.<wait><page><blank>Но Потомки Света всё ещё<line>сопротивлялись, и объединение<line>материка стояло на месте.<wait><page><blank>Чтобы покончить с ними разом,<line>империя вернулась с материка<line>Вельзерия в Райгард.<wait><page><blank>Однако в порту, куда они<line>наконец пришли, их уже поджидал<line>изготовившийся к бою отряд<line><name:8>а.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・разбить <name:8>а<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・Гибель <pair><wait><page>
 
 # part 6  11 strings
 0	×УСЛОВИЯ ПОБЕДЫ

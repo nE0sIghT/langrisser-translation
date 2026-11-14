@@ -74,4 +74,4 @@
 3	<blank>・разбить Кирхнера
 
 # part 7  1 strings
-0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank><blank>「<blank>Замок на озере<blank>」<wait><page><blank>Продолжая наступление, Ледин и<line>его спутники окружили Валк -<line>замок на озере, который защищал<line>Кирхнер.<wait><page><blank>Взяв эту мощную крепость, они<line>увидели бы перед собой замок<line>Дальсис.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・разбить Кирхнера<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・гибель Ледина<wait><page>
+0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank>「<blank>Замок на озере<blank>」<wait><page><blank>Продолжая наступление, Ледин и<line>его спутники окружили Валк -<line>замок на озере, который защищал<line>Кирхнер.<wait><page><blank>Взяв эту мощную крепость, они<line>увидели бы перед собой замок<line>Дальсис.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・разбить Кирхнера<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・гибель Ледина<wait><page>

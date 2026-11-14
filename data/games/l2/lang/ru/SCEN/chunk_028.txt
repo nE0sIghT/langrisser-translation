@@ -1,5 +1,5 @@
 # part 7  3 strings
-0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank><blank><blank><blank><blank>「Тупик」<wait><page><blank>Одолжив лодки, отряд поспешил<line>к Вельзерии, но в море его<line>настиг вражеский отряд<line>перехвата. <blank>Однако появление<line>врага означало: печать ещё не<line>снята.<wait><page><blank>Пока ещё не поздно. <blank>Чтобы<line>враг больше не мог задерживать<line>их, <pair> со спутниками<line>решил принять бой.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・Уничтожить всех врагов<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・Гибель <pair><wait><page>
+0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank><blank><blank><blank>「Тупик」<wait><page><blank>Одолжив лодки, отряд поспешил<line>к Вельзерии, но в море его<line>настиг вражеский отряд<line>перехвата. <blank>Однако появление<line>врага означало: печать ещё не<line>снята.<wait><page><blank>Пока ещё не поздно. <blank>Чтобы<line>враг больше не мог задерживать<line>их, <pair> со спутниками<line>решил принять бой.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・Уничтожить всех врагов<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・Гибель <pair><wait><page>
 
 # part 6  10 strings
 0	×УСЛОВИЯ ПОБЕДЫ

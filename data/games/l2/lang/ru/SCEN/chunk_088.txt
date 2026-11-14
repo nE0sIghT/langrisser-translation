@@ -1,5 +1,5 @@
 # part 7  4 strings
-0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank>「Нео Глория」<wait><page><blank>Мир богов, где пребывает бог<line>Света Луширис, — место<line>возвышенное и чуждое.<wait><page><blank>Ф-но пришла к Луширис, чтобы<line>та запечатала силу Света,<line>живущую в Лангриссере.<wait><page><blank><pair>, поспевший прежде,<line>чем меч утратил силу, встаёт<line>лицом к лицу с богиней Света<line>Луширис.<wait><page><blank>Спор о Лангриссере вышел из<line>мира людей и дошёл до владений<line>богов.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・разбить О-ниву<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・Гибель С-то<wait><page>
+0	<blank><line><blank><blank>СЦЕНАРИЙ-<number><line><blank><blank><blank><blank>「Нео Глория」<wait><page><blank>Мир богов, где пребывает бог<line>Света Луширис, — место<line>возвышенное и чуждое.<wait><page><blank>Ф-но пришла к Луширис, чтобы<line>та запечатала силу Света,<line>живущую в Лангриссере.<wait><page><blank><pair>, поспевший прежде,<line>чем меч утратил силу, встаёт<line>лицом к лицу с богиней Света<line>Луширис.<wait><page><blank>Спор о Лангриссере вышел из<line>мира людей и дошёл до владений<line>богов.<wait><page>×УСЛОВИЯ ПОБЕДЫ<line><blank>・разбить О-ниву<line><blank><line>×УСЛОВИЯ ПОРАЖЕНИЯ<line><blank>・Гибель С-то<wait><page>
 
 # part 6  9 strings
 0	×УСЛОВИЯ ПОБЕДЫ

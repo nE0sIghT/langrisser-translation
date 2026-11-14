@@ -34,7 +34,8 @@ from langrisser.l12_sceninsert import read_pack
 from langrisser.project import add_language_args, language_from_args
 from langrisser.release import add_release_args, release_from_args
 from langrisser.scen import load_charmap_csv
-from langrisser.text_layout import LINE, PAGE, PRINTABLE, ZERO, Layout, wrap_stream
+from langrisser.text_layout import (LINE, PAGE, PRINTABLE, ZERO, Layout,
+                                    visible_cells, wrap_stream)
 
 TAG_RE = re.compile(r"<[^>]*>")
 LINE_BREAK = "<line>"
@@ -112,13 +113,52 @@ def split_pages(text: str, page_prefix: str) -> list[str]:
     return pages
 
 
+def center_title_page(layout: Layout, page: str, width: int) -> str:
+    """Center the bracketed scenario title without reflowing its header.
+
+    Only the scenario-number page is a title card. Objective pages and quoted
+    narration must not be mistaken for titles. Macro widths remain separate
+    from adjacent text, just as they do in the runtime interpreter.
+    """
+    if "<number>" not in page:
+        return page
+    pairs = [(opening, closing) for opening, closing in (("「", "」"), ("«", "»"))
+             if opening in page or closing in page]
+    if not pairs:
+        return page                 # Some source cards have no title.
+    if len(pairs) != 1:
+        raise ValueError("scenario title has ambiguous brackets")
+    opening, closing = pairs[0]
+    if page.count(opening) != 1 or page.count(closing) != 1:
+        raise ValueError("scenario title has unbalanced brackets")
+    lines = page.split(LINE_BREAK)
+    first = next(i for i, line in enumerate(lines) if opening in line)
+    last = next(i for i, line in enumerate(lines) if closing in line)
+    if last < first:
+        raise ValueError("scenario title closes before it opens")
+    title = [re.sub(r"^(?:<blank>| )*", "", line) for line in lines[first:last + 1]]
+    tail = title[-1].split(closing, 1)[1]
+    if not title[0].startswith(opening) or not re.fullmatch(r"(?:<wait>)*", tail):
+        raise ValueError("scenario title shares its rows with other content")
+    joined = " ".join(title)
+    if len(title) > 1 and visible_cells(layout, joined) <= width:
+        raise ValueError("scenario title fits one row; remove the unnecessary break explicitly")
+    centered = []
+    for line in title:
+        cells = visible_cells(layout, line)
+        if cells > width:
+            raise ValueError(f"scenario title uses {cells}/{width} cells")
+        centered.append("<blank>" * ((width - cells) // 2) + line)
+    return LINE_BREAK.join(lines[:first] + centered + lines[last + 1:])
+
+
 def reflow(layout: Layout, text: str, width: int, max_lines: int,
-           page_prefix: str = "") -> str:
+           page_prefix: str = "", *, center_titles: bool = False) -> str:
     """Wrap the pages that are prose; leave the ones that are a layout."""
     out = []
     for page in split_pages(text, page_prefix):
         if any(mark in page for mark in LAID_OUT):
-            out.append(page)
+            out.append(center_title_page(layout, page, width) if center_titles else page)
         else:
             out.append(wrap_stream(layout, page, width))
     return split_tall_pages(PAGE_SEPARATOR.join(out), max_lines, page_prefix)
@@ -274,7 +314,8 @@ def main() -> None:
             width = args.width or width
             max_lines = args.max_lines or max_lines
             page_prefix = page_prefixes.get((chunk_index, part), "")
-            fixed = reflow(layout, text, width, max_lines, page_prefix)
+            fixed = reflow(layout, text, width, max_lines, page_prefix,
+                           center_titles=part == 7)
             if fixed != text:
                 touched = True
                 changed += 1
