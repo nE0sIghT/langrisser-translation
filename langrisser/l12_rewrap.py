@@ -42,8 +42,8 @@ PAGE_BREAK = "<page>"
 PAGE_SEPARATOR = "<wait><page>"
 PAGE_PREFIX_TAGS = ("<blank>", "<line>")
 NAME_RE = re.compile(r"<name:(\d+)>")
-# The player names the hero on the entry screen; the Japanese default is four
-# cells and the original's own line lengths are laid out around that.
+# Legacy budget pending caller bindings. Control 2 selects a runtime record;
+# neither a universal four-cell limit nor editable player names is established.
 PAIR_CELLS = 4
 
 

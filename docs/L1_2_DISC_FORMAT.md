@@ -51,6 +51,27 @@ its runtime reachability is not inferred from absence.
 
 ### Script window geometry verified in the original executables
 
+For the supplied L1 class-preview state, the complete 1,353-byte program at
+RAM `0x80177800` equals LZ-expanded section 0 of source SCEN chunk 1.
+The existing IMG LZ decoder expands it; the full byte comparison, rather than
+only a plausible header, establishes this sample's association. The program
+contains signed-halfword offsets; `0x80039B98` reads group 0, processes
+six-byte entries, and reads an absolute program-relative script offset at
+entry byte 4 (`0x80039C58`). `0xFF` in the first entry byte terminates the
+group. Other groups still need independent interpretation.
+
+L1 dispatcher `0x8003F3FC` indexes the function table at `0x80079FD4`
+by opcode byte, advances the operand pointer by one byte, and calls the
+handler. Opcode 2 points to `0x8003B0D8`, and opcode 29 to `0x8003C1F8`.
+Both call message loader `0x8003ADF4`. That loader uses operand byte 4
+as a one-based text-record index, selects part 5 (part 6 in state `0x16`),
+clears all four pair-record indices at `0x800B88E2/E6/EA/EE`, and prepends
+control 8 to the copied text. The pair interpreter's zero-index branch at
+`0x800164C4` selects part 1, record 2. Thus these calls provide a specific
+record substitution, not a generic four-cell player-name field. The initial
+line control also matters when counting visible prose rows. Full command
+decoding, branch coverage, other callers and L2 bindings remain open.
+
 SCEN record boundaries are bytewise NUL boundaries. The lookup loops at
 L1 `0x80015B94` and L2 `0x80015C6C` advance one byte at a time until
 zero; they do not skip glyph-bank or control operands. Consequently an
