@@ -21,22 +21,6 @@ from langrisser.release import add_release_args, release_from_args
 from langrisser.scen import load_charmap_csv
 
 
-def clear_standalone_prefixes(exe: bytes, specs: list[dict], selected: list[str]) -> bytes:
-    """Keep fixed-size prefix copies safe by replacing their data with NULs."""
-    known = {spec["id"]: spec for spec in specs}
-    if set(selected) - set(known):
-        raise ValueError(f"unknown standalone prompt IDs: {set(selected) - set(known)}")
-    out = bytearray(exe)
-    for name in selected:
-        spec = known[name]
-        at = int(spec["offset"], 0)
-        expected = bytes.fromhex(spec["expected_hex"])
-        if out[at:at + len(expected)] != expected:
-            raise ValueError(f"{name}: original prefix signature differs")
-        out[at:at + len(expected)] = bytes(len(expected))
-    return bytes(out)
-
-
 def static_cells(stream: bytes, writer: Writer) -> tuple[int, list[int]]:
     """Count actual glyph tiles and blank controls; reject dynamic/layout controls."""
     cells, slots, i = 0, [], 0

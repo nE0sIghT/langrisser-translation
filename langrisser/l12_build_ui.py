@@ -46,6 +46,22 @@ SMALL = "!small:"
 STATUS = "!status:"
 
 
+def clear_standalone_prefixes(exe: bytes, specs: list[dict], selected: list[str]) -> bytes:
+    """Keep fixed-size prefix copies safe by replacing their data with NULs."""
+    known = {spec["id"]: spec for spec in specs}
+    if set(selected) - set(known):
+        raise ValueError(f"unknown standalone prompt IDs: {set(selected) - set(known)}")
+    out = bytearray(exe)
+    for name in selected:
+        spec = known[name]
+        at = int(spec["offset"], 0)
+        expected = bytes.fromhex(spec["expected_hex"])
+        if out[at:at + len(expected)] != expected:
+            raise ValueError(f"{name}: original prefix signature differs")
+        out[at:at + len(expected)] = bytes(len(expected))
+    return bytes(out)
+
+
 def read_pack(path: Path) -> dict[str, str]:
     """Japanese source/directive -> cells separated by `|`."""
     if not path.is_file():
@@ -615,8 +631,6 @@ def main() -> None:
         _, packed_written = imgdat.get_asset(rebuilt, asset)
         if imgdat.lz_decompress(packed_written) != imgdat.lz_decompress(payload):
             raise SystemExit(f"IMG.DAT asset {asset} failed repack round trip")
-
-    from langrisser.l12_validate_composites import clear_standalone_prefixes
 
     if lang.standalone_script_prompts:
         inventory = json.loads((release.root / "l12_plane_consumers.json").read_text())
