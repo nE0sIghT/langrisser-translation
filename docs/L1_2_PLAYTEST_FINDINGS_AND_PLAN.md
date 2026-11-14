@@ -36,6 +36,12 @@ implemented fixes and is an interim playtest artifact. Open findings below
 remain unresolved.
 The pre-existing README edit is not part of this work.
 
+The validator now also compares ordered `<state:N>` controls. Neither JP
+corpus uses them, but a translation could previously introduce an encodable
+state change without a reference mismatch. The existing L1/L2 packs pass the
+stricter check; changed, added, removed or reordered state operands are no
+longer treated as layout edits.
+
 ### A. Evidence and renderer contracts
 
 | ID | Status | Work and result | Completion condition / next action |

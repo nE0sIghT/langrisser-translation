@@ -51,7 +51,7 @@ TAG_RE = re.compile(r"<[^>]*>")
 # the plane, so a translation that spells the word differently simply loses it.
 # Nor are phrase references, which are the script's own compression — both
 # sides are compared with them inlined (see `references`).
-REFERENCE_RE = re.compile(r"<(?:name:\d+|pair|number)>")
+REFERENCE_RE = re.compile(r"<(?:name:\d+|state:\d+|pair|number)>")
 # Katakana letters only: the middle dot ・ lives in the same block but
 # separates names rather than continuing a word.
 KATAKANA_RE = re.compile(r"[ァ-ヶーヽヾ]")
@@ -69,7 +69,7 @@ BREAKS = ("<line>", "<page>")
 
 
 def references(reader: Reader, text: str) -> list[str]:
-    """The runtime substitutions a record makes, in order.
+    """Runtime substitutions and state changes a record makes, in order.
 
     Phrase references are inlined first: a translation may keep one or spell
     the words out, and a phrase can hold a name reference of its own.
@@ -82,7 +82,8 @@ def references(reader: Reader, text: str) -> list[str]:
     particles, punctuation or breaks, never inside a word. Spelling the word
     out is the only thing a translation can do with it.
 
-    Only names are read that way. `<pair>` selects a runtime record and
+    Only names are read that way. State controls must survive unchanged.
+    `<pair>` selects a runtime record and
     `<number>` a numeral: neither is ever half of a word, so the menus may say
     「<pair>アイテムを持っていません」 or 「シナリオ<number>」 and mean the
     substitution even though katakana touches it.
