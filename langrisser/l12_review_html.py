@@ -17,7 +17,7 @@ import json
 import re
 from pathlib import Path
 
-from langrisser.l12_scen import Reader, load_assignments, read_chunks
+from langrisser.l12_scen import Reader, load_assignments, merged_plane, read_chunks
 from langrisser.review_html import CSS as BASE_CSS
 from langrisser.game import load_game
 from langrisser.scen import load_charmap_csv
@@ -136,6 +136,8 @@ def main() -> None:
                     metavar="GAME=PATH", help="e.g. l2=work/l1-2/extracted/LANG2.SCEN.DAT")
     ap.add_argument("--font-map", default=None,
                     help="Slot map (default: the first game's manifest).")
+    ap.add_argument("--assignments", default=None,
+                    help="Merge the built SCEN's generated slot assignments into the native map.")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--depth", type=int, default=2)
     args = ap.parse_args()
@@ -143,6 +145,8 @@ def main() -> None:
     first_game = args.scen[0].split("=")[0]
     font = (load_assignments(Path(args.font_map)) if args.font_map
             else load_charmap_csv(load_game(first_game).font_map))
+    if args.assignments:
+        font = merged_plane(font, load_assignments(Path(args.assignments)))
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     labels = {}
