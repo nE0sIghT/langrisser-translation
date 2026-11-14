@@ -68,6 +68,38 @@ CONTROLS = {
 }
 
 
+def script_tokens(data: bytes, *, allow_terminator: bool = False):
+    """Decode glyph banks and control operands once for all SCEN consumers."""
+    i = 0
+    while i < len(data):
+        value = data[i]
+        if value == 0 and allow_terminator:
+            return
+        if value in CONTROLS:
+            name, takes = CONTROLS[value]
+            if takes and i + 1 >= len(data):
+                raise ValueError(f"truncated {name} control at byte {i}")
+            yield name, data[i + 1] if takes else None
+            i += 2 if takes else 1
+        elif BANK_FIRST <= value <= BANK_LAST:
+            if i + 1 >= len(data):
+                raise ValueError(f"truncated glyph bank at byte {i}")
+            yield "glyph", BANK_BASE + (value - BANK_FIRST) * BANK_WIDTH + data[i + 1]
+            i += 2
+        elif GLYPH_FIRST <= value <= 0xF6:
+            yield "glyph", value - GLYPH_FIRST
+            i += 1
+        else:
+            raise ValueError(f"invalid script byte {value:#04x} at byte {i}")
+
+
+def string_slots(raw: bytes):
+    """Slots in one literal string; controls skipped, optional NUL respected."""
+    for name, arg in script_tokens(raw, allow_terminator=True):
+        if name == "glyph":
+            yield arg
+
+
 def offset_table(seg: bytes) -> list[int] | None:
     """A self-describing u32 table: its first entry is its own byte size."""
     if len(seg) < 4:
@@ -229,23 +261,11 @@ class Reader:
         the form a translation is written in and the form `encode` reverses."""
         depth = (self.depth if depth is None else depth) if expand else 0
         out: list[str] = []
-        i = 0
-        while i < len(data):
-            v = data[i]
-            if v in CONTROLS:
-                name, takes = CONTROLS[v]
-                arg = data[i + 1] if takes and i + 1 < len(data) else None
-                i += 2 if takes else 1
-                out.append(self.control(name, arg, depth))
-            elif v >= BANK_FIRST and i + 1 < len(data):
-                out.append(self.slot(BANK_BASE + (v - BANK_FIRST) * BANK_WIDTH + data[i + 1]))
-                i += 2
-            elif v >= GLYPH_FIRST:
-                out.append(self.slot(v - GLYPH_FIRST))
-                i += 1
+        for name, arg in script_tokens(data):
+            if name == "glyph":
+                out.append(self.slot(arg))
             else:
-                out.append(f"<!{v:02X}>")
-                i += 1
+                out.append(self.control(name, arg, depth))
         return "".join(out)
 
     def inline_phrases(self, text: str, depth: int = 2) -> str:

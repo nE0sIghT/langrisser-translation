@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import collections
 
-from langrisser.l12_scen import BANK_FIRST, CONTROLS, Writer
+from langrisser.l12_scen import BANK_FIRST, CONTROLS, Writer, script_tokens
 
 PHRASE_CODE = next(c for c, (name, _) in CONTROLS.items() if name == "phrase")
 REFERENCE_COST = 2      # the control byte and its operand
@@ -40,18 +40,9 @@ Phrase = tuple[bytes, ...]
 
 def phrase_refs(raw: bytes):
     """Every phrase index one encoded string references."""
-    i = 0
-    while i < len(raw):
-        v = raw[i]
-        if v in CONTROLS:
-            takes = CONTROLS[v][1]
-            if v == PHRASE_CODE and i + 1 < len(raw):
-                yield raw[i + 1]
-            i += 2 if takes else 1
-        elif v >= 0xF7 and i + 1 < len(raw):
-            i += 2
-        else:
-            i += 1
+    for name, arg in script_tokens(raw):
+        if name == "phrase":
+            yield arg
 
 
 def pinned_indices(chunk, records: dict[tuple[int, int], str]) -> set[int]:

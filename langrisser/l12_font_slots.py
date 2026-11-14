@@ -36,9 +36,8 @@ from langrisser.font_units import needed_units, ranked_pairs, tile_text
 from langrisser.l12_fixed_cells import load_fixed_cells
 from langrisser.build_font import pick_fonts, render_tile
 from langrisser.game import add_game_args, game_from_args, load_game
-from langrisser.l12_scen import (BANK_BASE, BANK_FIRST, BANK_WIDTH, CONTROLS,
-                                 GLYPH_FIRST, GLYPH_MAX_SLOT, MAX_SLOT,
-                                 read_chunks)
+from langrisser.l12_scen import (GLYPH_MAX_SLOT, MAX_SLOT,
+                                 read_chunks, string_slots)
 from langrisser.l12_sceninsert import (edited_records, matching_shared, read_pack,
                                       shared_reference)
 from langrisser.l12_phrases import pinned_indices
@@ -77,23 +76,6 @@ def class_units_for(lang, release, game: str) -> tuple[set[str], set[str]]:
     if not path or not path.is_file():
         return set(), set()
     return class_units(lang, path.read_bytes(), release, game)
-
-
-def string_slots(raw: bytes):
-    """The plane slots one encoded string draws, controls skipped."""
-    i = 0
-    while i < len(raw):
-        v = raw[i]
-        if v in CONTROLS:
-            i += 2 if CONTROLS[v][1] else 1
-        elif v >= BANK_FIRST and i + 1 < len(raw):
-            yield BANK_BASE + (v - BANK_FIRST) * BANK_WIDTH + raw[i + 1]
-            i += 2
-        elif v >= GLYPH_FIRST:
-            yield v - GLYPH_FIRST
-            i += 1
-        else:
-            i += 1
 
 
 def external_slots(release) -> set[int]:

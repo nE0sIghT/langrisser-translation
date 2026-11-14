@@ -72,7 +72,10 @@ def layout_for(names: dict[int, str], writer: Writer) -> Layout:
             return 2
         m = NAME_RE.fullmatch(tag)
         if m:
-            return writer.cells(names.get(int(m.group(1)), ""))
+            index = int(m.group(1))
+            if index not in names:
+                raise ValueError(f"unresolved name reference {tag}")
+            return writer.cells(names[index])
         if tag.startswith("<$"):
             return 1
         return 0

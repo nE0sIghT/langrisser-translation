@@ -11,32 +11,26 @@ from pathlib import Path
 
 from langrisser.engine import load_engine
 from langrisser.game import add_game_args, game_from_args
-from langrisser.l12_font_slots import string_slots
 from langrisser.l12_phrases import expand_references
 from langrisser.l12_scen import (Writer, load_assignments, merged_plane,
-                                 read_chunks)
+                                 read_chunks, script_tokens, string_slots)
 from langrisser.l12_sceninsert import read_pack
 from langrisser.project import add_language_args, language_from_args
 from langrisser.release import add_release_args, release_from_args
 from langrisser.scen import load_charmap_csv
 
 
-def static_cells(stream: bytes, writer: Writer) -> tuple[int, list[int]]:
+def static_cells(stream: bytes) -> tuple[int, list[int]]:
     """Count actual glyph tiles and blank controls; reject dynamic/layout controls."""
-    cells, slots, i = 0, [], 0
-    while i < len(stream):
-        if stream[i] == 5:
+    cells, slots = 0, []
+    for name, arg in script_tokens(stream):
+        if name == "blank":
             cells += 1
-            i += 1
-            continue
-        size = 2 if 0xF7 <= stream[i] <= 0xFB else 1
-        raw = stream[i:i + size]
-        decoded = list(string_slots(raw))
-        if len(decoded) != 1 or writer.slot_bytes(decoded[0]) != raw:
-            raise ValueError("prompt has unsupported controls or malformed glyph bytes")
-        slots.extend(decoded)
-        cells += 1
-        i += size
+        elif name == "glyph":
+            slots.append(arg)
+            cells += 1
+        else:
+            raise ValueError(f"prompt has unsupported {name} control")
     return cells, slots
 
 
@@ -95,7 +89,7 @@ def validate_prompt(spec: dict, original_exe: bytes, exe: bytes,
         if expanded != expected_suffix:
             raise ValueError(f"chunk {source.index}: built prompt suffix differs from pack")
         stream = (b"" if standalone else prefix[:-1]) + expanded
-        cells, slots = static_cells(stream, writer)
+        cells, slots = static_cells(stream)
         if standalone and any(slots.count(slot) != 1 for slot in composition["icon_slots"]):
             raise ValueError(f"chunk {source.index}: standalone prompt must retain both icons once")
         if any(slot * glyph_bytes + glyph_bytes > len(font) for slot in slots):
