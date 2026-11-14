@@ -198,11 +198,22 @@ Two games, one filesystem, one boot executable:
 /LANG1.EXE     456,704   Langrisser I
 /LANG2.EXE     458,752   Langrisser II
 /MOVIE.EXE     126,976   full-motion video player
-/MOVIE/*.STR             22 MDEC streams, 340 MB total
+/MOVIE/*.STR             21 files, 391,555,072 ISO logical bytes in total
 ```
 
 All three are `PS-X EXE` images loading at `0x80010000`, so a file offset `f`
 maps to address `0x80010000 + f − 0x800`.
+
+The STR count above is a filesystem inventory of the original
+`l1-2-ps1-jp` release, rechecked with `iso_mode2.walk_iso`, not a count of
+strings in the player executable. Its exact file stems are `E_J`, `ED`, `INT`,
+`MASAYA`, `OP`, `OP02`, `PR`, `PSOP`, `S_04`..`S_07` and `S_10`..`S_18`.
+The previous claim of 22 files / 340 MB was not supported by that directory.
+The size sum is ISO logical bytes, not raw 2352-byte sectors or video-only
+payload. `MOVIE.EXE` also contains names such as `S_08`, `S_09` and other
+`E_*` variants that are absent from this ISO directory; finding such a name
+does not establish a file or an active playback path. Game membership,
+playback call sites, synchronization and subtitle injection remain open.
 
 Each game directory carries the same file names, so a tool that understands one
 understands the other. Sizes differ because Langrisser II is the larger game:

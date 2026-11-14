@@ -84,7 +84,7 @@ The pre-existing README edit is not part of this work.
 
 | ID | Status | Work and result | Completion condition / next action |
 | --- | --- | --- | --- |
-| E1 | PARTIAL | Issue 2: filesystem audit finds 21 STRs and separate MOVIE.EXE; the old format count says 22. | Reconcile count, identify L1/L2 membership and voiced content, and trace playback/skip/return/frame timing. |
+| E1 | PARTIAL | Issue 2: a fresh original-disc filesystem scan confirms 21 STR files / 391,555,072 ISO logical bytes. The old 22-file / 340-MB claim is corrected in the format document, with the exact file list and size semantics. Player string names are explicitly not treated as existing files. | Identify L1/L2 membership and voiced content, and trace playback/skip/return/frame timing. Count reconciliation is complete, not the player analysis. |
 | E2 | TODO | No proven subtitle rendering or packing implementation. | Prove overlay or fixed-budget re-encode, author JP transcript/translation/timing, integrate build and coverage checks without disc growth. |
 
 ### F. Build and user acceptance
