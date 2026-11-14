@@ -51,6 +51,28 @@ its runtime reachability is not inferred from absence.
 
 ### Script window geometry verified in the original executables
 
+The class-confirmation producers are L1 `0x800395C0` and L2 `0x80037E60`.
+They copy shared part 0 record 53 (one-based; pack record 52), append control
+8, convert the selected class into `sp+0x10`, append it, and then append
+shared record 75 (pack record 74). The converter calls are at `0x80039628`
+and `0x80037EC8`; the suffix calls at `0x8003966C` and `0x80037F0C`.
+They call the dialogue wrappers `0x80033640` / `0x80032090`.
+Consequently suffix record 74 must reserve any separation it needs from the
+class; the engine does not insert a separator there. The RU suffix now
+starts with control 8 so the question occupies its own row.
+
+The class-transition pointer tables used by the eligibility routines are
+L1 `0x80079DE8` and L2 `0x8007A218`. The routines bound actor IDs below
+11 and 20, respectively, then read triples of current class and two candidate
+classes, terminated by `0xFF`. Entry zero contains `0xFF` rather than a
+valid pointer; no runtime eligibility claim for actor zero follows from this
+table. Entries 1..10 contain 33 triples and 23 distinct non-sentinel targets;
+entries 1..19 contain 152 triples and 117 distinct non-sentinel targets.
+Checking all 255 translated class-pointer entries in each output executable
+through `read_converter` / `drawn_slots` gives a maximum of ten cells,
+which also bounds these subsets. This is separate from the dynamic name
+substitution in the introduction, whose full context remains under analysis.
+
 The ordinary dialogue mapper uses 14 cells (L1 `0x800332F8`, L2
 `0x80031D48`). Its special branch uses 15 (L1 `0x800332B8`, L2
 `0x80031D08`). A pack-wide 15-cell allowance is therefore unsafe. Until
