@@ -25,6 +25,49 @@ complete; **PARTIAL** = some work remains; **TODO** = not implemented;
 **WAITING USER** = a specific runtime observation is required. DONE never
 implies runtime acceptance. Each fix is committed with its tracker update.
 
+### Pause checkpoint (2026-11-14)
+
+Paused at the user's explicit request, not because the technical plan is
+complete or every remaining item requires user input. No build or analysis
+process remains running.
+
+Committed progress in this session:
+
+- `05eec10`: built level-notification name, level and stat-row validation.
+- `f5a6fe4`: complete scoped title-body audit/centering and validation (C4).
+- `328da4c`: original-disc movie count and size correction, not subtitles.
+- `51bacba`: combined text/container roundtrip flags now run both checks.
+- `d753f2a`: shared original-event inventory with independent L1/L2 lengths
+  and explicit unresolved successors; not a complete caller-binding gate.
+- `85ed7f7`: ordered interpreter-state controls preserved by validation.
+
+The final standard build completed from `85ed7f7`, without bypass options:
+`patches/langrisser_1_2_ru.ppf`, SHA-256
+`5940c19280380cc79d39406a9a0186b30f89a11733fb3f41fe63b32edf7a5af9`.
+Log: `work/l1-2/playtest-20260920/review-corrections/final-build.log`.
+No-edit roundtrips pass 21/21 and 106/106 chunks; text roundtrips pass
+24,957/24,957 and 126,445/126,445 nonempty records. Both packs have zero
+reported technical errors under the implemented gates; L2 still has 82
+editorial suggestions. Rewrap dry runs propose zero changes for both packs.
+Review pages are under `work/l1-2/playtest-20260920/review/`.
+
+One additional C9 gap was found by inspection but is **not fixed**:
+translated explicit `<phrase:N>` references are compared for references, but
+their rendered contents are not expanded for the Japanese-text check or
+layout measurement. `layout_for` currently gives an unresolved phrase tag
+zero cells. In L2 `chunk_100` and `chunk_106`, part 6 record 108 retains
+`<phrase:32>` before the translated credit name; the original phrase expands
+to the Japanese monster-role label. Resume with a tile-preserving phrase
+expansion check, not Unicode re-tiling across phrase boundaries or a guessed
+zero width. The unchanged logo/title phrase records are a separate context
+and must not be indiscriminately rewritten.
+
+Then continue A4/C9's caller bindings, C7/C8's whole-message bounds, C6's
+ownership/allocation work, B5's external consumers, C2/C3/C5 and the movie
+player/subtitle implementation. Their individual statuses below remain
+authoritative. A3 and F3 still need the user evidence/runtime checks stated
+there. The pre-existing README edit remains untouched and uncommitted.
+
 Current checks using `B5-slots.csv`: L1 2,417 records / zero technical errors
 and zero editorial suggestions; L2 14,959 records / zero technical errors
 and 82 editorial suggestions. These are the existing validator's checks;
