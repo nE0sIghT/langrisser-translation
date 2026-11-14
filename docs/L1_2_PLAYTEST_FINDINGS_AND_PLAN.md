@@ -92,7 +92,7 @@ The pre-existing README edit is not part of this work.
 | ID | Status | Work and result | Completion condition / next action |
 | --- | --- | --- | --- |
 | F1 | PARTIAL | Full standard build succeeds with the decoder and level-up changes (`review-corrections/level-build.log`). No validation bypass flags used. No-edit roundtrips: 21/21 and 106/106 chunks; text roundtrips: 24,957/24,957 and 126,445/126,445 strings. Review HTML now accepts the generated `--assignments` directly, avoiding stale manually merged font maps. | Context-specific composition, coverage and the remaining families must pass before final acceptance. Current technical checks do not close A4/C9. |
-| F2 | PARTIAL | Interim patch built at `patches/langrisser_1_2_ru.ppf`. Optional user-run deployment: `bash work/deploy_l12.sh`, copying only this PPF to the supplied host under the CUE basename. | User checks the implemented subset below; remaining fixes need later builds at the same standard path. |
+| F2 | PARTIAL | Interim patch built at `patches/langrisser_1_2_ru.ppf`. Optional user-run deployment is local-only: `bash work/deploy_l12.sh`; `work/` is ignored by Git. | User checks the implemented subset below; remaining fixes need later builds at the same standard path. |
 | F3 | TODO | No runtime acceptance for this remediation. | Record each user result against its finding; fix failures, rebuild the same PPF; close only individually confirmed findings. |
 
 ### Work order
