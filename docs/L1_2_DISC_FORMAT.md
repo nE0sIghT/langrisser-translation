@@ -72,6 +72,46 @@ record substitution, not a generic four-cell player-name field. The initial
 line control also matters when counting visible prose rows. Full command
 decoding, branch coverage, other callers and L2 bindings remain open.
 
+`python -m langrisser.l12_events --game l1 --report work/l1-2/events.l1.json`
+inventories the original programs using one decoder for both games. Its
+release descriptor is `data/releases/l1-2-ps1-jp/l12_events.json`; it checks
+the original EXE fingerprint before using the independently derived lengths.
+L2's dispatcher is `0x8003DC60`, table `0x8007A424`, and program base
+`0x8016F400`. Its message loader `0x800396C0` selects part 6 in state
+100, otherwise part 5, and prepends control 8 while clearing four pair indices.
+
+The six signed header offsets lead to these entry structures. Script offsets
+inside these structures are also signed halfwords relative to program base:
+
+| Group | Entry size | Script-offset field |
+| --- | --- | --- |
+| 0 | 6 bytes | +4 |
+| 1 | 8 bytes | +6 |
+| 2, byte +1 = FF | 8 bytes | +6 |
+| 2, other count N | N + 4 bytes | N + 2 |
+| 3 | 10 bytes | +8 |
+| 4 | 6 bytes | +4 |
+| 5 | startup caller dereferences the first halfword | +0 |
+
+Groups 0..4 terminate when the next entry's first byte is FF. The startup
+caller does not execute group 5's offset word as an opcode. These structures
+were checked separately in the L1 and L2 consumers, not inferred from their
+spacing. Command lengths differ: opcodes 71/72/80 use 2/1/1 bytes in L1 but
+3/2/2 in L2; opcode 83 uses 2 versus 4. Opcode 51 consumes six halfwords
+through its operand pointer before the dispatcher resumes, hence 13 bytes
+total despite its explicit length assignment of one.
+
+The inventory rejects unknown opcodes, out-of-range targets and overlapping
+commands. It follows both conditional arms and conservatively includes call
+continuations, but does not simulate the return stack or scheduling. Opcodes
+15/20/21/85 do not assign their successor length; they remain unresolved
+rather than inheriting a guessed length. Opcode 44's missing-actor path also
+remains unresolved. Both original corpora are inventoried (21 L1 and 106 L2
+programs), with 51/336 unresolved successor sites explicitly reported. This
+is not a complete reachability, record-binding or layout gate. A missing
+record in this traversal must not be labelled dead or untranslated without
+resolving its remaining paths.
+
 SCEN record boundaries are bytewise NUL boundaries. The lookup loops at
 L1 `0x80015B94` and L2 `0x80015C6C` advance one byte at a time until
 zero; they do not skip glyph-bank or control operands. Consequently an
@@ -614,7 +654,7 @@ Codes `0x01`–`0x09` index a jump table at `0x8001017C`:
 | Code | Handler | What it does |
 | --- | --- | --- |
 | `0x01` | `0x80016914` | takes one byte and stores it in a global — state, not text |
-| `0x02` | `0x80016938` | prints a pair from a `u16` table, advancing its own counter |
+| `0x02` | `0x80016938` | selects a part/record pair from a `u16` table, advancing its own counter |
 | `0x03` | `0x80016948` | prints a decimal number from a `u16` table |
 | `0x04` | `0x8001689C` | takes one byte; prints string `byte` of part 4 |
 | `0x05` | `0x80016968` | calls the glyph writer with `-1` — a blank |
@@ -1360,12 +1400,12 @@ table comes from `scen.read_chunk_spans` and the slot map from
 - **Chunk to scenario binding is done**, but the scenario *number* the title
   card prints comes from control `0x03`, so the card reads `SCENARIO-<number>`
   rather than a literal.
-- **`0x02` and `0x03` need a width, not a table.** `0x02` prints the name the
-  player entered — it is what `・<pair>の死亡` shows — and `0x03` prints a
-  decimal number. Neither is text a translation writes, but both take room on
-  the line, so line wrapping needs their worst case exactly as `rewrap.py`
-  counts `NAME_CELLS` for `l45`'s `<$F600><$0000>`. `0x02` runs 2,960 times
-  (1,911 in menus, 611 in dialogue) and `0x03` 516 times (399 in menus).
+- **`0x02` and `0x03` require caller-specific substitutions.** Control 2
+  selects a runtime part/record pair; known message callers default it to
+  part 1, record 2. That does not establish editable input or a universal
+  four-cell name limit. Control 3 prints a decimal value supplied by its
+  caller. Resolve both against the actual built tables and numeric producer,
+  rather than borrowing Langrisser V's player-name contract.
 - **`0x01` never appears.** Not once in either script. Its handler stores a byte
   in a global and prints nothing, so there is nothing to preserve and nothing to
   measure.

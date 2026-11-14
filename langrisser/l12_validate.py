@@ -8,8 +8,8 @@ nobody else's, and a heading in capitals takes twice what the same letters take
 in prose. What it checks:
 
 * every reference the record had is still there, the same ones, the same
-  number, in the same order — `<name:12>` prints a character, `<pair>` the
-  player's own name, and losing or reordering one says something the Japanese
+  number, in the same order — `<name:12>` prints a name, `<pair>` a
+  runtime-selected record, and losing or reordering one says something the Japanese
   did not;
 * the record fits its window: no line wider than the window in glyph cells,
   no page taller than the window in lines;
@@ -82,7 +82,7 @@ def references(reader: Reader, text: str) -> list[str]:
     particles, punctuation or breaks, never inside a word. Spelling the word
     out is the only thing a translation can do with it.
 
-    Only names are read that way. `<pair>` is whatever the player typed and
+    Only names are read that way. `<pair>` selects a runtime record and
     `<number>` a numeral: neither is ever half of a word, so the menus may say
     「<pair>アイテムを持っていません」 or 「シナリオ<number>」 and mean the
     substitution even though katakana touches it.
