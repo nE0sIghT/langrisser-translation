@@ -77,7 +77,7 @@ The pre-existing README edit is not part of this work.
 | ID | Status | Work and result | Completion condition / next action |
 | --- | --- | --- | --- |
 | D1 | DONE | Issue 5: pilgrimage and generic commander-healing wording corrected against JP. `9b275e7`, `906a897`. | These two local findings only; no compression debt incurred. |
-| D2 | TODO | Issue 6: masculine insult directed at Jessica remains; recipient reuse is unresolved. | Trace event recipients and choose wording valid for the actual target set; record evidence. |
+| D2 | PARTIAL | Issue 6 wording is corrected against JP `フッ！バカめ！` using a common-gender Russian insult valid for a male or female addressee; no recipient-specific variant is needed for this sentence. | Rebuild and runtime-check the reported encounter. The broader audit of recipient reuse remains D3; do not infer speaker or target identity from the neutral wording. |
 | D3 | TODO | Full L1 contextual review has not been reopened record by record. | Extend review evidence with addressee, recipient scope and assembled context; review each scenario/UI unit, recording any compression debt. |
 
 ### E. Independent movie subtitles
