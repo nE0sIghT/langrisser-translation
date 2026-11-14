@@ -83,6 +83,13 @@ rejects embedded NULs independently. Both original corpora contain none.
 The reader now matches the lookup scan rather than treating bank escapes as
 an exception to record termination.
 
+`python -m langrisser.l12_scen --game l1 --roundtrip --verify-text` runs
+both independent checks: rebuilding unchanged chunk containers, and decoding
+then re-encoding each nonempty text record. The combined command returns
+failure if either check fails; it no longer exits after the text check while
+silently skipping the requested container check. The same interface applies
+to L2.
+
 Level-up messages are assembled by L1 `0x8003898C` and L2 `0x8003722C`.
 They copy shared record 52, append a row separator, then copy record 53 and
 append another separator. The row helpers `0x800388FC` / `0x8003719C`

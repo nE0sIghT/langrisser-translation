@@ -570,18 +570,21 @@ def main() -> None:
     scen = Path(args.scen) if args.scen else Path(
         "work", game.code, "extracted", release.media_path("SCEN.DAT", game.code).lstrip("/").split("/")[-1])
     blob = scen.read_bytes()
+    check_failed = False
     if args.verify_text:
         font = load_charmap_csv(Path(args.font_map) if args.font_map else game.font_map)
         ok, bad, first = verify_text(blob, font)
         print(f"text round trip: {ok}/{ok + bad} strings byte-identical"
               + (f", first at chunk {first[0]} part {first[1]} #{first[2]}: {first[3]!r}"
                  if first else ""))
-        raise SystemExit(0 if not bad else 1)
+        check_failed |= bool(bad)
     if args.roundtrip:
         ok, total, bad = roundtrip(blob)
         print(f"no-edit round trip: {ok}/{total} chunks byte-identical"
               + (f", first mismatch at 0x{bad[0]:X}" if bad else ""))
-        raise SystemExit(0 if ok == total else 1)
+        check_failed |= ok != total
+    if args.verify_text or args.roundtrip:
+        raise SystemExit(1 if check_failed else 0)
     font = load_charmap_csv(Path(args.font_map) if args.font_map else game.font_map)
     chunks = read_chunks(blob)
     if not args.out_dir:
