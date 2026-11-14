@@ -214,6 +214,13 @@ def main() -> None:
                 "--report", ui_report)
             ui_data = json.loads(ui_report.read_text(encoding="utf-8"))
 
+        class_source = Path("work", game, "extracted", "CLASS.DAT")
+        if not class_source.exists():
+            from langrisser import iso_mode2
+
+            with orig_bin.open("rb") as fh:
+                iso_mode2.extract_file(fh, release.media_path("CLASS.DAT", game),
+                                       str(class_source))
         run("-m", "langrisser.l12_validate_composites",
             "--lang", args.lang, "--game", game, "--release", release.code,
             "--exe", src_exe if args.skip_ui else out_exe,

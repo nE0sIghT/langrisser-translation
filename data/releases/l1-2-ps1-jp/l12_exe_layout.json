@@ -99,6 +99,37 @@
   },
   "games": {
     "l1": {
+      "learned_skill_message": {
+        "class_record_bytes": 28,
+        "skill_offset": 24,
+        "skill_count": 4,
+        "part": 0,
+        "first_skill_record": 16,
+        "suffix_record": 59,
+        "width_cells": 14,
+        "code_signatures": [
+          {
+            "offset": "0x29444",
+            "expected_hex": "1680123c00e85236c0100400231044008010020021905200"
+          },
+          {
+            "offset": "0x29618",
+            "expected_hex": "211046021800449000000000150088100100c624"
+          },
+          {
+            "offset": "0x29314",
+            "expected_hex": "50e2000c1100c624212040002128000050e2000c3c000624"
+          },
+          {
+            "offset": "0x290fc",
+            "expected_hex": "800a828f0400032401004224800a82af070043140000000006000224800a80af000082a0010084244ce200080700022408000224000082a0010084240800e003"
+          },
+          {
+            "offset": "0x23af8",
+            "expected_hex": "0e001024"
+          }
+        ]
+      },
       "class_pointer_table": "0x6ACCC",
       "class_pointer_count": 255,
       "class_string_regions": [
@@ -174,6 +205,37 @@
       "small_font_asset": 0
     },
     "l2": {
+      "learned_skill_message": {
+        "class_record_bytes": 28,
+        "skill_offset": 24,
+        "skill_count": 4,
+        "part": 0,
+        "first_skill_record": 16,
+        "suffix_record": 59,
+        "width_cells": 14,
+        "code_signatures": [
+          {
+            "offset": "0x27ce4",
+            "expected_hex": "1680123c00645236c0100400231044008010020021905200"
+          },
+          {
+            "offset": "0x27eb8",
+            "expected_hex": "211046021800449000000000150088100100c624"
+          },
+          {
+            "offset": "0x27bb4",
+            "expected_hex": "78dc000c1100c624212040002128000078dc000c3c000624"
+          },
+          {
+            "offset": "0x2799c",
+            "expected_hex": "f009828f0400032401004224f00982af070043140000000006000224f00980af000082a00100842474dc00080700022408000224000082a0010084240800e003"
+          },
+          {
+            "offset": "0x22548",
+            "expected_hex": "0e001024"
+          }
+        ]
+      },
       "class_pointer_table": "0x6B128",
       "class_pointer_count": 255,
       "class_string_regions": [

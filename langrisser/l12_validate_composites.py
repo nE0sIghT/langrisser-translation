@@ -1,7 +1,7 @@
-"""Validate inventoried EXE-prefix/SCEN composites in the built L1/L2 files.
+"""Validate known assembled messages in the built L1/L2 resources.
 
-This covers static button prompts, not arbitrary dynamic messages. A new
-control or source variant fails instead of receiving a guessed cell width.
+This covers button prompts and learned-skill rows, not arbitrary dynamic
+messages. Unknown controls fail instead of receiving a guessed cell width.
 """
 from __future__ import annotations
 
@@ -34,6 +34,50 @@ def static_cells(stream: bytes) -> tuple[int, list[int]]:
     return cells, slots
 
 
+def check_code_signatures(signatures: list[dict], *images: bytes) -> None:
+    for signature in signatures:
+        at = int(signature["offset"], 0)
+        expected = bytes.fromhex(signature["expected_hex"])
+        if any(data[at:at + len(expected)] != expected for data in images):
+            raise ValueError(f"consumer signature differs at {at:#x}")
+
+
+def validate_learned_skills(spec: dict, class_data: bytes, chunks) -> dict:
+    """Measure the independently encoded fragments concatenated by the caller."""
+    size = spec["class_record_bytes"]
+    offset, count = spec["skill_offset"], spec["skill_count"]
+    if not class_data or len(class_data) % size or offset + count > size:
+        raise ValueError("CLASS.DAT does not match the learned-skill record layout")
+    ids = sorted({value for start in range(0, len(class_data), size)
+                  for value in class_data[start + offset:start + offset + count]
+                  if value != 0xFF})
+    checked, absent, maximum = [], [], 0
+    for chunk in chunks:
+        part = chunk.part(spec["part"])
+        if not part:
+            absent.append(chunk.index)
+            continue
+        table = chunk.part(chunk.phrase_part)
+        def expanded(record):
+            if record >= len(part):
+                raise ValueError(f"chunk {chunk.index}: missing learned-skill record {record}")
+            return expand_references(part[record], table, set(range(1, len(table) + 1)))
+        suffix = expanded(spec["suffix_record"])
+        for skill in ids:
+            stream = expanded(spec["first_skill_record"] + skill) + suffix
+            cells, _slots = static_cells(stream)
+            if cells > spec["width_cells"]:
+                raise ValueError(f"chunk {chunk.index}: learned skill {skill} uses "
+                                 f"{cells}/{spec['width_cells']} cells")
+            maximum = max(maximum, cells)
+        checked.append(chunk.index)
+    if not ids or not checked:
+        raise ValueError("no learned-skill rows checked")
+    return {"id": "learned_skill_rows", "class_records": len(class_data) // size,
+            "skill_ids": ids, "checked_chunks": checked,
+            "source_record_absent": absent, "max_cells": maximum}
+
+
 def validate_prompt(spec: dict, original_exe: bytes, exe: bytes,
                     original_font: bytes, font: bytes, glyph_bytes: int,
                     original_chunks, chunks, writer: Writer, suffix: str,
@@ -47,12 +91,7 @@ def validate_prompt(spec: dict, original_exe: bytes, exe: bytes,
         if data[offset:offset + len(prefix)] != expected:
             raise ValueError(f"{label} EXE prompt prefix differs from inventory")
     composition = spec["composition"]
-    for signature in composition["code_signatures"]:
-        at = int(signature["offset"], 0)
-        expected = bytes.fromhex(signature["expected_hex"])
-        for data in (original_exe, exe):
-            if data[at:at + len(expected)] != expected:
-                raise ValueError(f"prompt consumer signature differs at {at:#x}")
+    check_code_signatures(composition["code_signatures"], original_exe, exe)
     if len(original_font) != len(font):
         raise ValueError("FONT size changed")
     for slot in spec["slots"]:
@@ -139,6 +178,13 @@ def main() -> None:
             read_chunks(Path(args.scen).read_bytes()), writer,
             shared[(comp["part"], comp["record"])],
             standalone=spec["id"] in lang.standalone_script_prompts))
+    layout = json.loads(release.l12_exe_layout.read_text())["games"][game.code]
+    learned = layout["learned_skill_message"]
+    check_code_signatures(learned["code_signatures"],
+                          (source / (Path(release.game_root(game.code)).name + ".EXE")).read_bytes(),
+                          Path(args.exe).read_bytes())
+    reports.append(validate_learned_skills(learned, (source / "CLASS.DAT").read_bytes(),
+                                         read_chunks(Path(args.scen).read_bytes())))
     output = Path(args.report)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"game": game.code, "composites": reports,

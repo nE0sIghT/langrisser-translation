@@ -69,6 +69,24 @@ fragment alone does not prove that the composed row fits. Embedded line/page
 controls in a fragment would also bypass the helper's logical-row count and
 need separate accounting; they must not be added as an unverified workaround.
 
+`CLASS.DAT` has 255 records of 28 bytes (7,140 bytes). The four learned-skill
+candidate bytes occupy offsets 24..27; `0xFF` means no candidate. L1's
+record base is `0x8016E800` (also matches the supplied class-preview RAM),
+while L2's producer uses `0x80166400`. The producers check level thresholds
+and existing skill bits before adding candidate IDs to the notification.
+The original class files contain 29 distinct non-sentinel IDs in L1 and 31
+in L2, all in 1..31. These counts describe the source files, not an arbitrary
+restriction on future translated text.
+
+The build's learned-row check reads those candidate IDs, expands the actual
+built SCEN name and suffix records independently, concatenates their bytes
+and measures them with the common script token decoder. It never retile-packs
+the joined Unicode text. The release layout records class-field offsets,
+SCEN record positions and original producer/copy signatures. Both games'
+current RU learned rows fit 14 cells; names and total message-buffer capacity
+require their own context checks. The build extracts CLASS.DAT from the source
+image if the extracted copy is absent.
+
 The class-confirmation producers are L1 `0x800395C0` and L2 `0x80037E60`.
 They copy shared part 0 record 53 (one-based; pack record 52), append control
 8, convert the selected class into `sp+0x10`, append it, and then append
