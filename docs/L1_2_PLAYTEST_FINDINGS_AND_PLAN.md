@@ -31,7 +31,9 @@ and 82 editorial suggestions. These are the existing validator's checks;
 unresolved context and substitution coverage remains A4/C9.
 Both games packed at original SCEN sizes after the latest text/prompt fixes;
 isolated UI/FONT/composite checks also pass. This is not a full release build.
-No new standard PPF has been built.
+The full standard build completed on 2026-11-14; its PPF includes the
+implemented fixes and is an interim playtest artifact. Open findings below
+remain unresolved.
 The pre-existing README edit is not part of this work.
 
 ### A. Evidence and renderer contracts
@@ -89,8 +91,8 @@ The pre-existing README edit is not part of this work.
 
 | ID | Status | Work and result | Completion condition / next action |
 | --- | --- | --- | --- |
-| F1 | PARTIAL | Resolved-slot FONT and SCEN built independently; preserved tiles byte-identical; both SCEN sizes unchanged. Review HTML regenerated. | Latest corpus, stable assignments, all applicable validators, full standard build, fixed-size/roundtrip checks. Never waive failures to emit a PPF. |
-| F2 | TODO | No updated PPF submitted for this remediation. | Produce only `patches/langrisser_1_2_ru.ppf`; give a numbered test list for the 13 findings and changed shared paths. User performs runtime checks. |
+| F1 | PARTIAL | Full standard build succeeds after separating editorial suggestions from technical failures. Log: `review-corrections/full-build.log`. No validation bypass flags used. EXE writer refactor preserves both games' UI output bytes. | Context-specific composition, complete roundtrip/coverage and the remaining families must pass before final acceptance. Current technical checks do not close A4/C9. |
+| F2 | PARTIAL | Interim patch built at `patches/langrisser_1_2_ru.ppf`. Optional user-run deployment: `bash work/deploy_l12.sh`, copying only this PPF to the supplied host under the CUE basename. | User checks the implemented subset below; remaining fixes need later builds at the same standard path. |
 | F3 | TODO | No runtime acceptance for this remediation. | Record each user result against its finding; fix failures, rebuild the same PPF; close only individually confirmed findings. |
 
 ### Work order
@@ -121,6 +123,25 @@ The pre-existing README edit is not part of this work.
    in each fix commit; retain concrete remaining conditions.
 
 ## Acceptance rule
+
+Interim playtest list (2026-11-14):
+
+1. Replay the opening ordinary dialogue and scenario 1/2 briefings: check
+   rightmost letters and page transitions (issues 3/4/9). Briefing page
+   consolidation and word-spacing audit are still open.
+2. Check the SAVE heading and bottom option for damaged glyphs (issue 8).
+   Remaining Japanese messages are still tracked in C6.
+3. Check the command-range label in the class preview (issue 11), the joined
+   scenario 3 title (issue 13), and both icons plus the localized button
+   instruction (issue 7).
+4. Check the revised commander-healing and pilgrimage sentences (issue 5).
+5. Quiz-letter corruption (issue 1), FMV subtitles (2), recipient grammar (6),
+   level-up wording (10) and class-confirmation composition (12) remain open;
+   this patch is not submitted as their fix. Shared changes also need L2
+   dialogue, briefing, SAVE and button-prompt regression checks.
+
+Load the updated disc from a fresh boot or an in-game save. The old emulator
+states preserve the previous RAM/VRAM and serve as evidence for investigation.
 
 Each of the 13 findings must have a root cause, affected-consumer inventory,
 implemented correction, reproducible static check and a separately recorded
