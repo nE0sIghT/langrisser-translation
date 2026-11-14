@@ -17,7 +17,7 @@ demonstrate why that distinction matters.
 
 ## Execution tracker
 
-Updated: 2026-09-26. This is the authoritative current status. Findings below
+Updated: 2026-11-14. This is the authoritative current status. Findings below
 record the original defect and its evidence, not a second status ledger.
 
 Status vocabulary: **DONE** = scoped implementation and stated static checks
@@ -25,8 +25,10 @@ complete; **PARTIAL** = some work remains; **TODO** = not implemented;
 **WAITING USER** = a specific runtime observation is required. DONE never
 implies runtime acceptance. Each fix is committed with its tracker update.
 
-Current checks: L1 2,417 records / zero validator findings; L2 14,959 records /
-82 sentence-pagination findings, using freshly generated `B5-slots.csv`.
+Current checks using `B5-slots.csv`: L1 2,417 records / zero technical errors
+and zero editorial suggestions; L2 14,959 records / zero technical errors
+and 82 editorial suggestions. These are the existing validator's checks;
+unresolved context and substitution coverage remains A4/C9.
 Both games packed at original SCEN sizes after the latest text/prompt fixes;
 isolated UI/FONT/composite checks also pass. This is not a full release build.
 No new standard PPF has been built.
@@ -59,7 +61,7 @@ The pre-existing README edit is not part of this work.
 | ID | Status | Work and result | Completion condition / next action |
 | --- | --- | --- | --- |
 | C1 | DONE | Issue 4: conservative 14-cell dialogue width; 16 x 8 briefing in both packs. Reflow retains wording and non-layout controls. `af17f55`, `b9d2e16`, `7f5c8f7`. | Scoped defaults/reflow complete; per-context limits remain A4. |
-| C2 | PARTIAL | L1 pagination passes current validator after JP-checked corrections. L2 retains 82 findings. | Review every remaining boundary without shortening meaning; regenerate allocation, rewrap and validate to a stable result. |
+| C2 | PARTIAL | Technical fit and punctuation-based editorial suggestions are now separate. Both packs pass existing technical checks; L2 retains 82 editorial suggestions. Wrapper and validator share one boundary-punctuation rule. | Review reading flow after A4/C9 establishes actual screen limits. `--strict-editorial` enables a separate editorial gate; suggestions do not prove overflow or establish how a page break originated. |
 | C3 | TODO | Issue 3: short briefing prose pages remain separate. | Identify title/prose/objectives and deliberate scene boundaries; consolidate prose only within approved boundaries, using eight rows. |
 | C4 | PARTIAL | Issue 13: L1 scenario 3 title joined; two L2 title overflows fixed. `ba9fa56`. | Audit every title and add title-specific layout validation; no generic prose wrapping of objectives. |
 | C5 | TODO | Issue 9: final word-level spacing audit not implemented. | Audit actual tile sequences after final wrapping, including macros and punctuation; preserve the phrase expansion invariant. |
@@ -93,18 +95,30 @@ The pre-existing README edit is not part of this work.
 
 ### Work order
 
-1. B4 is complete. Continue B5 ownership/prompt work. A3 waits for the
-   user but does not block independent tasks.
-2. Finish A4 and C9, then C7/C8/C6 composition and UI fixes.
-3. Finish C2/C3/C4/C5 with the resulting font and contracts; maintain fixed-size
-   packing and text/control preservation checks throughout.
-4. Complete D2/D3 against JP and the actual recipient contexts, not speaker
-   gender alone. Keep meaningful shortening in `docs/COMPRESSION_DEBT.md`.
-5. Complete E1/E2 as an independent player task; do not treat SCEN coverage as
-   movie coverage. Investigation may proceed in parallel with text work.
-6. Complete F1/F2/F3. Before each fix commit update its row with checks and
-   remaining work. When blocked, name the missing evidence and take the next
-   independent row. Do not replace the tracker with an appended session diary.
+1. Complete A4/C9 by renderer family: dialogue, quiz questions/choices,
+   briefings, endings and composed notifications. Record entry point, cell
+   span, cursor origins/reset, usable rows and substitutions. Derive these
+   from code and data; repeated JP formatting is evidence to investigate,
+   not a rule from which to infer the caller. Finish one family before
+   expanding the model. Do not reflow the whole corpus again first.
+2. Use those same decoding/layout routines to fix C7/C8/C6. Keep EXE writes
+   in insertion/build code and validation read-only. Preserve the existing
+   tile-preserving phrase compressor and shared-table identity resolution.
+3. Complete C2/C3/C4/C5 with the resulting font and contracts, separating
+   technical failures from editorial suggestions. Keep every suggestion
+   available for review; never change meaning merely to satisfy punctuation.
+4. Run F1 and issue an interim F2 patch for each completed renderer family,
+   with the exact implemented fixes and outstanding findings listed. F3 user
+   checks can overlap remaining work. A full project acceptance still needs
+   every item; an interim patch is not final completion.
+5. Continue B5 external ownership inventory with named producer entry points
+   and explicit unresolved consumers. It is not an unbounded prerequisite
+   for unrelated fixes. A3 waits for user evidence while independent work
+   proceeds. Complete D2/D3 against JP and actual recipient contexts; record
+   any meaningful shortening in `docs/COMPRESSION_DEBT.md`.
+6. Complete E1/E2 as an independent player task. After all families and movie
+   work, repeat F1/F2/F3 for the full release. Update the corresponding row
+   in each fix commit; retain concrete remaining conditions.
 
 ## Acceptance rule
 

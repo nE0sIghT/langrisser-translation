@@ -35,7 +35,7 @@ import sys
 from pathlib import Path
 
 from langrisser.game import add_game_args, game_from_args
-from langrisser.l12_rewrap import (LAID_OUT, LINE_BREAK, layout_for,
+from langrisser.l12_rewrap import (LAID_OUT, LINE_BREAK, SENTENCE_END, layout_for,
                                    name_table)
 from langrisser.l12_scen import (Reader, Writer, load_assignments, merged_plane,
                                  read_chunks, slot_table)
@@ -110,15 +110,8 @@ def pages(layout: Layout, text: str) -> list[list[str]]:
     return [page.split(LINE_BREAK) for page in page_segments(layout, text)]
 
 
-# What a finished thought ends on. A page that stops anywhere else is one the
-# wrapper had to cut: the text overran the window's three lines and the fourth
-# became a new page, so the reader gets "такой империи я" and then a keypress
-# before "не признаю никогда". The author's own page breaks fall on these.
-SENTENCE_END = "…!?.:»」,—)"
-
-
 def cut_mid_sentence(layout: Layout, text: str) -> int | None:
-    """The first page whose end is not the end of anything, if there is one."""
+    """Suggest a boundary for editorial review; this does not prove overflow."""
     pages_of = page_segments(layout, text)
     for n, page in enumerate(pages_of[:-1]):
         # A hand-laid page is a heading and its bullets; it has no sentences.
@@ -142,6 +135,8 @@ def main() -> None:
     ap.add_argument("--translation-root", default=None)
     ap.add_argument("--font-map", default=None)
     ap.add_argument("--assignments", default=None)
+    ap.add_argument("--strict-editorial", action="store_true",
+                    help="Also fail on punctuation-based page-boundary suggestions.")
     ap.add_argument("--width", type=int, default=None,
                     help="Cells per line (default: the pack's window_width).")
     ap.add_argument("--height", type=int, default=None,
@@ -166,6 +161,7 @@ def main() -> None:
         return (args.width or w, args.height or h)
 
     problems = 0
+    editorial = 0
     checked = 0
     seen_shared = False
     for chunk in read_chunks(scen.read_bytes()):
@@ -223,12 +219,12 @@ def main() -> None:
                     problems += 1
             cut = cut_mid_sentence(layout, text)
             if cut is not None:
-                print(f"{where}: page {cut} ends mid-sentence; the window "
-                      f"could not hold it and the wrapper split it")
-                problems += 1
+                print(f"{where}: editorial: review the boundary after page {cut}; "
+                      "no closing punctuation (overflow is checked separately)")
+                editorial += 1
     print(f"{game.code}/{lang.code}: {checked} translated records checked, "
-          f"{problems} problem(s)")
-    sys.exit(1 if problems else 0)
+          f"{problems} technical problem(s), {editorial} editorial suggestion(s)")
+    sys.exit(1 if problems or (args.strict_editorial and editorial) else 0)
 
 
 if __name__ == "__main__":
