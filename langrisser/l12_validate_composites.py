@@ -1,6 +1,6 @@
 """Validate known assembled messages in the built L1/L2 resources.
 
-This covers button prompts and learned-skill rows, not arbitrary dynamic
+This covers button prompts and level-notification rows, not arbitrary dynamic
 messages. Unknown controls fail instead of receiving a guessed cell width.
 """
 from __future__ import annotations
@@ -42,6 +42,61 @@ def check_code_signatures(signatures: list[dict], *images: bytes) -> None:
             raise ValueError(f"consumer signature differs at {at:#x}")
 
 
+def expanded_record(chunk, part: int, record: int) -> bytes:
+    records = chunk.part(part)
+    if not 0 <= record < len(records):
+        raise ValueError(f"chunk {chunk.index}: missing record {part}/{record}")
+    table = chunk.part(chunk.phrase_part)
+    return expand_references(records[record], table, set(range(1, len(table) + 1)))
+
+
+def validate_level_rows(spec: dict, chunks, original_chunks) -> dict:
+    """Bound rows without assuming which character supplies the name macro.
+
+    All records in the selected name table are checked, a superset of the
+    producer's selections. Fragments are tiled separately by the inserter;
+    concatenate their bytes, never re-encode their joined Unicode text.
+    """
+    checked, absent = [], []
+    maxima = {"name": 0, "level": 0, "stat": 0}
+    total_names = 0
+    sources = {chunk.index: chunk for chunk in original_chunks}
+    if set(sources) != {chunk.index for chunk in chunks}:
+        raise ValueError("SCEN chunk identities changed")
+    for chunk in chunks:
+        source = sources[chunk.index]
+        if not source.part(spec["part"]) or not source.part(spec["name_part"]):
+            absent.append(chunk.index)
+            continue
+        def expanded(record):
+            return expanded_record(chunk, spec["part"], record)
+        if expanded(spec["name_record"]) != b"\x02":
+            raise ValueError(f"chunk {chunk.index}: level name is not the sole pair control")
+        rows = [("level", expanded(spec["level_record"]))]
+        names = chunk.part(spec["name_part"])
+        if len(names) < 3 or len(names) != len(source.part(spec["name_part"])):
+            raise ValueError(f"chunk {chunk.index}: level name table size changed")
+        for index in range(len(names)):
+            rows.append(("name", expanded_record(chunk, spec["name_part"], index)))
+        total_names += len(names)
+        for label in spec["stat_records"]:
+            for delta in spec["delta_records"]:
+                rows.append(("stat", expanded(label) + expanded(delta)))
+        for role, stream in rows:
+            cells, _slots = static_cells(stream)
+            if cells > spec["width_cells"]:
+                raise ValueError(f"chunk {chunk.index}: level {role} row uses "
+                                 f"{cells}/{spec['width_cells']} cells")
+            maxima[role] = max(maxima[role], cells)
+        checked.append(chunk.index)
+    if not checked:
+        raise ValueError("no level-notification rows checked")
+    return {"id": "level_notification_rows", "checked_chunks": checked,
+            "source_record_absent": absent, "name_records_checked": total_names,
+            "max_cells": maxima,
+            "scope": "row widths only; assembly buffer and pagination are separate contracts"}
+
+
 def validate_learned_skills(spec: dict, class_data: bytes, chunks) -> dict:
     """Measure the independently encoded fragments concatenated by the caller."""
     size = spec["class_record_bytes"]
@@ -57,11 +112,8 @@ def validate_learned_skills(spec: dict, class_data: bytes, chunks) -> dict:
         if not part:
             absent.append(chunk.index)
             continue
-        table = chunk.part(chunk.phrase_part)
         def expanded(record):
-            if record >= len(part):
-                raise ValueError(f"chunk {chunk.index}: missing learned-skill record {record}")
-            return expand_references(part[record], table, set(range(1, len(table) + 1)))
+            return expanded_record(chunk, spec["part"], record)
         suffix = expanded(spec["suffix_record"])
         for skill in ids:
             stream = expanded(spec["first_skill_record"] + skill) + suffix
@@ -185,6 +237,12 @@ def main() -> None:
                           Path(args.exe).read_bytes())
     reports.append(validate_learned_skills(learned, (source / "CLASS.DAT").read_bytes(),
                                          read_chunks(Path(args.scen).read_bytes())))
+    level = layout["level_notification"]
+    check_code_signatures(level["code_signatures"],
+                          (source / (Path(release.game_root(game.code)).name + ".EXE")).read_bytes(),
+                          Path(args.exe).read_bytes())
+    reports.append(validate_level_rows(level, read_chunks(Path(args.scen).read_bytes()),
+                                       read_chunks((source / "SCEN.DAT").read_bytes())))
     output = Path(args.report)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"game": game.code, "composites": reports,

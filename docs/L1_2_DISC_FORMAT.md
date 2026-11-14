@@ -119,6 +119,19 @@ current RU learned rows fit 14 cells; names and total message-buffer capacity
 require their own context checks. The build extracts CLASS.DAT from the source
 image if the extracted copy is absent.
 
+The level-row gate also checks record 53, the six independently encoded
+label/delta combinations (54..56 followed by 57 or 58), and every record in
+part 1, rather than guessing the name selected by the pair macro. It requires
+record 52 to remain the sole control 2. This gives a conservative name-width
+bound without treating the macro as editable player input. The current maxima
+are 8/12 cells for L1/L2 names, eight for the notification, and four for a
+stat row, all below 14. This is a row-width contract, not a proof of the global
+assembly buffer's capacity or of every runtime caller. L2 chunks 101..105
+have no source part-1 table (their name tables are relocated), and chunk 106
+also lacks part 0; these variants are explicitly reported as outside this
+producer contract. They are not silently counted as checked. Producer byte
+signatures are verified independently in both original and built executables.
+
 The class-confirmation producers are L1 `0x800395C0` and L2 `0x80037E60`.
 They copy shared part 0 record 53 (one-based; pack record 52), append control
 8, convert the selected class into `sp+0x10`, append it, and then append

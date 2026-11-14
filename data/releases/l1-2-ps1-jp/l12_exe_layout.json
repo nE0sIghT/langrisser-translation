@@ -99,6 +99,18 @@
   },
   "games": {
     "l1": {
+      "level_notification": {
+        "part": 0,
+        "name_part": 1,
+        "name_record": 52,
+        "level_record": 53,
+        "stat_records": [54, 55, 56],
+        "delta_records": [57, 58],
+        "width_cells": 14,
+        "code_signatures": [
+          {"offset": "0x291b4", "expected_hex": "0880043c801b84905200038601000224800a80af0c80013ce08822a40880013c28f223acd218010c000000000b80043c30ef8424212800000c80013ce28822a450e2000c350006243fe2000c21204000212040002128000050e2000c360006243fe2000c21204000"}
+        ]
+      },
       "learned_skill_message": {
         "class_record_bytes": 28,
         "skill_offset": 24,
@@ -205,6 +217,18 @@
       "small_font_asset": 0
     },
     "l2": {
+      "level_notification": {
+        "part": 0,
+        "name_part": 1,
+        "name_record": 52,
+        "level_record": 53,
+        "stat_records": [54, 55, 56],
+        "delta_records": [57, 58],
+        "width_cells": 14,
+        "code_signatures": [
+          {"offset": "0x27a54", "expected_hex": "0880043c202084905200038601000224f00980af0b80013c784022a40880013c28f723ace312010c000000000b80043c20a88424212800000b80013c7a4022a478dc000c3500062467dc000c21204000212040002128000078dc000c3600062467dc000c21204000"}
+        ]
+      },
       "learned_skill_message": {
         "class_record_bytes": 28,
         "skill_offset": 24,
