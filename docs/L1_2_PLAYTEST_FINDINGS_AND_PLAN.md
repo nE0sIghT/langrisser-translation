@@ -69,7 +69,7 @@ The pre-existing README edit is not part of this work.
 | C5 | TODO | Issue 9: final word-level spacing audit not implemented. | Audit actual tile sequences after final wrapping, including macros and punctuation; preserve the phrase expansion invariant. |
 | C6 | PARTIAL | Issue 8: SAVE heading translated and pixel-checked in both isolated builds. `c7ad228`. | Finish corrupt/unavailable-card and next/continue messages; resolve entry 6 fragment in its assembled screen before translating it. |
 | C7 | PARTIAL | Both packs now start the confirmation question with a line break in shared `0/74`. Actual EXE converter widths checked across all 255 class entries per game: at most 10 cells; question: 7 cells on its own row. The character-name introduction is unchanged. | Finish persistent assembled-message validation and the dynamic name-row contract in C9. Runtime check remains open; evidence: `review-corrections/class-confirmation.json`. |
-| C8 | TODO | Issue 10: level-up fragments use gendered wording and are not checked as a composed screen. | Trace composition, cover all names/stats/deltas/skills and adopt gender-safe complete templates. |
+| C8 | PARTIAL | Both packs use an impersonal level notification and numeric stat increments. Caller/row-helper evidence is in `L1_2_DISC_FORMAT.md`. Level text is eight cells; all six stat/delta combinations are four cells. Full standard build passes and updates the PPF (`review-corrections/level-build.log`). | Complete skill-name/suffix composition, byte-buffer bound and assembled validation across all combinations. The learned-skill fragment remains open. |
 | C9 | PARTIAL | Glyph banks and control operands now use one SCEN token decoder in Reader, allocation, phrase-reference inventory and static prompt measurement. Across 153,444 original records, decoded text, slot lists and phrase references match the saved pre-refactor hashes. Missing name references now raise an error instead of measuring zero. Dynamic `<pair>`/`<number>` limits still need caller evidence. | Finish per-consumer substitutions and composed-stream validation. This decoder consolidation does not prove dynamic maxima. Baseline: `review-corrections/decoder-baseline.json`. |
 
 ### D. Japanese-based editorial review
@@ -77,7 +77,7 @@ The pre-existing README edit is not part of this work.
 | ID | Status | Work and result | Completion condition / next action |
 | --- | --- | --- | --- |
 | D1 | DONE | Issue 5: pilgrimage and generic commander-healing wording corrected against JP. `9b275e7`, `906a897`. | These two local findings only; no compression debt incurred. |
-| D2 | PARTIAL | Issue 6 wording is corrected against JP `フッ！バカめ！` using a common-gender Russian insult valid for a male or female addressee; no recipient-specific variant is needed for this sentence. | Rebuild and runtime-check the reported encounter. The broader audit of recipient reuse remains D3; do not infer speaker or target identity from the neutral wording. |
+| D2 | PARTIAL | Issue 6 wording is corrected against JP `フッ！バカめ！` using a common-gender Russian insult valid for a male or female addressee. Full standard build passes (`review-corrections/decoder-build.log`). | Runtime-check the reported encounter. The broader audit of recipient reuse remains D3; do not infer speaker or target identity from the neutral wording. |
 | D3 | TODO | Full L1 contextual review has not been reopened record by record. | Extend review evidence with addressee, recipient scope and assembled context; review each scenario/UI unit, recording any compression debt. |
 
 ### E. Independent movie subtitles
@@ -134,10 +134,13 @@ Interim playtest list (2026-11-14):
 3. Check the command-range label in the class preview (issue 11), the joined
    scenario 3 title (issue 13), and both icons plus the localized button
    instruction (issue 7).
-4. Check the revised commander-healing and pilgrimage sentences (issue 5).
-5. Quiz-letter corruption (issue 1), FMV subtitles (2), recipient grammar (6),
-   level-up wording (10) and class-confirmation composition (12) remain open;
-   this patch is not submitted as their fix. Shared changes also need L2
+4. Check the revised commander-healing and pilgrimage sentences (issue 5),
+   the opening insult directed at Jessica (issue 6), the class confirmation
+   question on its own row (issue 12), and the impersonal level notification
+   plus numeric AT/DF/MP increments (issue 10).
+5. Quiz-letter corruption (issue 1), FMV subtitles (2), the wider recipient
+   audit (6), learned-skill composition (10) and dynamic name validation in
+   class confirmation (12) remain open. Shared changes also need L2
    dialogue, briefing, SAVE and button-prompt regression checks.
 
 Load the updated disc from a fresh boot or an in-game save. The old emulator

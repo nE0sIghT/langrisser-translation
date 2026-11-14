@@ -51,6 +51,24 @@ its runtime reachability is not inferred from absence.
 
 ### Script window geometry verified in the original executables
 
+Level-up messages are assembled by L1 `0x8003898C` and L2 `0x8003722C`.
+They copy shared record 52, append a row separator, then copy record 53 and
+append another separator. The row helpers `0x800388FC` / `0x8003719C`
+count logical rows: each fourth append writes controls 6 and 7 and resets
+the counter; other appends write control 8. The name and level notification
+are therefore separate rows. Stats concatenate labels 54..56 with record
+`56 + delta` (delta one or two) before one separator. RU uses an impersonal
+notification and mathematical increments; this preserves the source's level
+increase and exact stat amount without a gendered verb.
+
+The learned-skill loop reads up to four IDs, skips `0xFF`, copies shared
+record `16 + skill_id`, then record 59 and a separator. Its copy calls are
+L1 `0x80038B14` / `0x80038B24` and L2 `0x800373B4` / `0x800373C4`.
+Thus the skill name and learned-skill suffix share one row. Validating either
+fragment alone does not prove that the composed row fits. Embedded line/page
+controls in a fragment would also bypass the helper's logical-row count and
+need separate accounting; they must not be added as an unverified workaround.
+
 The class-confirmation producers are L1 `0x800395C0` and L2 `0x80037E60`.
 They copy shared part 0 record 53 (one-based; pack record 52), append control
 8, convert the selected class into `sp+0x10`, append it, and then append
