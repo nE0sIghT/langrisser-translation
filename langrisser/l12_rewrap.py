@@ -79,6 +79,8 @@ def layout_for(names: dict[int, str], writer: Writer) -> Layout:
             return writer.cells(names[index])
         if tag.startswith("<$"):
             return 1
+        if tag.startswith("<phrase:"):
+            raise ValueError(f"expand {tag} before measuring its tiles")
         return 0
 
     return Layout(

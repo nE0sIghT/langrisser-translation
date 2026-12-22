@@ -202,7 +202,18 @@ def main() -> None:
             if was != now:
                 print(f"{where}: references differ\n    was {was}\n    now {now}")
                 problems += 1
-            left = [c for c in JP_RE.findall(text) if c not in PUNCT]
+            prose = text
+            if "<phrase:" in text:
+                # With no character map Reader emits one raw slot tag per
+                # stored tile. Never pair across an authored phrase boundary.
+                text = Reader({}, chunk).inline_phrases(text)
+                if "<phrase:" in text:
+                    print(f"{where}: unresolved or recursive phrase reference")
+                    problems += 1
+                    continue
+                prose = re.sub(r"<\$([0-9A-F]+)>",
+                               lambda m: font.get(int(m[1], 16), m[0]), text)
+            left = [c for c in JP_RE.findall(prose) if c not in PUNCT]
             if left:
                 print(f"{where}: still Japanese: {left[:6]}")
                 problems += 1
@@ -239,7 +250,7 @@ def main() -> None:
                     print(f"{where}: page {n + 1} has {len(page)} lines, "
                           f"window holds {height}")
                     problems += 1
-            cut = cut_mid_sentence(layout, text)
+            cut = cut_mid_sentence(layout, prose)
             if cut is not None:
                 print(f"{where}: editorial: review the boundary after page {cut}; "
                       "no closing punctuation (overflow is checked separately)")

@@ -68,7 +68,7 @@
 105	<blank>Морган<blank><blank><blank>Ё. Юкино
 106	<blank>Камилла<blank><blank>М. Тоёсима
 107	<blank>Жрец<blank><blank><blank><blank>Т. Асо
-108	<blank><phrase:32><blank>С. Сакамото
+108	<blank>Монстр<blank><blank><blank>С. Сакамото
 112	<blank><blank><blank><blank><blank>Анимация
 116	<blank>Постановка<blank>К. Ёсикава
 118	<blank>Раскадровка<blank>К. Ёсикава

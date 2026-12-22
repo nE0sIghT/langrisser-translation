@@ -17,7 +17,7 @@ demonstrate why that distinction matters.
 
 ## Execution tracker
 
-Updated: 2026-11-14. This is the authoritative current status. Findings below
+Updated: 2026-12-22. This is the authoritative current status. Findings below
 record the original defect and its evidence, not a second status ledger.
 
 Status vocabulary: **DONE** = scoped implementation and stated static checks
@@ -25,7 +25,19 @@ complete; **PARTIAL** = some work remains; **TODO** = not implemented;
 **WAITING USER** = a specific runtime observation is required. DONE never
 implies runtime acceptance. Each fix is committed with its tracker update.
 
-### Pause checkpoint (2026-11-14)
+### Preview 1 preparation (2026-12-22)
+
+- C9: explicit phrase references in translated records are now expanded
+  for language and layout validation. Each stored glyph counts as one tile;
+  unresolved references fail. The new check caught the untranslated monster
+  role in both L2 endings (100 and 106, part 6, record 108). Both are fixed.
+  The original title/logo records are unchanged. Dynamic macros remain open.
+- C2: reviewed the 82 flagged L2 page transitions. Sentences continue on
+  the following page; no missing text identified at those joins. These are
+  editorial suggestions, not a reason to delete text or force shorter pages.
+- F3 remains open. This preview is for playtesting, not runtime acceptance.
+
+### Historical pause checkpoint (2026-11-14)
 
 Paused at the user's explicit request, not because the technical plan is
 complete or every remaining item requires user input. No build or analysis
@@ -51,7 +63,7 @@ reported technical errors under the implemented gates; L2 still has 82
 editorial suggestions. Rewrap dry runs propose zero changes for both packs.
 Review pages are under `work/l1-2/playtest-20260920/review/`.
 
-One additional C9 gap was found by inspection but is **not fixed**:
+One additional C9 gap was found by inspection (fixed in Preview 1):
 translated explicit `<phrase:N>` references are compared for references, but
 their rendered contents are not expanded for the Japanese-text check or
 layout measurement. `layout_for` currently gives an unresolved phrase tag
