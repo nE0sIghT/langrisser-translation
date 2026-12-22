@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build release artifacts for Langrisser V (PS1) language-pack patches.
+# Build local PS1 releases (Langrisser V by default, I & II with --disc l1-2-ps1-jp).
 #
 # The patches are binary diffs against the verified original data track, so the
 # build needs the local BIN in iso/ (never committed). A clean tagged commit
@@ -11,6 +11,7 @@
 #   scripts/release.sh -v 3                    # versioned build into dist/v3/
 #   scripts/release.sh --lang en -v 3          # build one language
 #   scripts/release.sh --release               # clean tagged release build
+#   scripts/release.sh --disc l1-2-ps1-jp --release -v l1-2-v0.1.0-preview.1
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -18,21 +19,20 @@ cd "$(dirname "$0")/.."
 if [[ -z "${PYTHON:-}" ]]; then
 	if [[ -x .venv/bin/python ]]; then PYTHON=.venv/bin/python; else PYTHON=python3; fi
 fi
-ORIG_BIN="${ORIG_BIN:-iso/l5-ps1-jp/Langrisser IV & V - Final Edition (Japan) (Disc 2) (Langrisser V Disc) (Track 1).bin}"
-ORIG_SHA256="${ORIG_SHA256:-ec9a15e84d82df498fd85b267fb1494547b2074ed34f3257c983f5e67aedd14d}"
-EXTRACT_DIR="${EXTRACT_DIR:-work/l5/extracted}"
 DIST_ROOT="${DIST_ROOT:-dist}"
 
+DISC=l5-ps1-jp
 VERSION=""
 VERSION_EXPLICIT=0
 RELEASE=0
 LANGS=()
 
-usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; }
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 		-v|--version) VERSION="${2:?--version needs an argument}"; VERSION_EXPLICIT=1; shift 2 ;;
+		--disc) DISC="${2:?--disc needs an argument}"; shift 2 ;;
 		--lang)       LANGS+=("${2:?--lang needs an argument}"); shift 2 ;;
 		--release)    RELEASE=1; shift ;;
 		-h|--help)    usage; exit 0 ;;
@@ -40,15 +40,33 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
-if [[ ${#LANGS[@]} -eq 0 ]]; then
-	LANGS=(en ru)
-fi
+case "$DISC" in
+	l1-2-ps1-jp)
+		TITLE="Langrisser I & II"
+		ORIG_BIN="${ORIG_BIN:-iso/$DISC/Langrisser I & II (Japan) (Track 1).bin}"
+		ORIG_SHA256=fa59077594094e9dd562691280bdc2a1ff06b7f4cffad337cd5f21097c7fdedd
+		if [[ ${#LANGS[@]} -eq 0 ]]; then LANGS=(ru); fi
+		[[ "${LANGS[*]}" == ru ]] || { echo "L1/L2 requires --lang ru" >&2; exit 1; }
+		tag_pattern='l1-2-v*'
+		;;
+	l5-ps1-jp)
+		TITLE="Langrisser V"
+		ORIG_BIN="${ORIG_BIN:-iso/$DISC/Langrisser IV & V - Final Edition (Japan) (Disc 2) (Langrisser V Disc) (Track 1).bin}"
+		ORIG_SHA256="${ORIG_SHA256:-ec9a15e84d82df498fd85b267fb1494547b2074ed34f3257c983f5e67aedd14d}"
+		EXTRACT_DIR="${EXTRACT_DIR:-work/l5/extracted}"
+		if [[ ${#LANGS[@]} -eq 0 ]]; then LANGS=(en ru); fi
+		tag_pattern='v[0-9]*'
+		;;
+	*) echo "unsupported disc: $DISC" >&2; exit 1 ;;
+esac
 
-exact_tag="$(git describe --tags --exact-match 2>/dev/null || true)"
+exact_tag="$(git describe --tags --match "$tag_pattern" --exact-match 2>/dev/null || true)"
 if [[ -z "$VERSION" ]]; then
 	if [[ -n "$exact_tag" ]]; then VERSION="${exact_tag#v}"; else VERSION="dev"; fi
 fi
 if [[ "$VERSION" =~ ^[0-9] ]]; then LABEL="v$VERSION"; else LABEL="$VERSION"; fi
+if [[ "$DISC" == l1-2-ps1-jp && "$LABEL" != l1-2-* ]]; then LABEL="l1-2-$LABEL"; fi
+[[ "$LABEL" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || { echo "invalid version" >&2; exit 1; }
 DIST="$DIST_ROOT/$LABEL"
 
 log() { printf '\n==> %s\n' "$*"; }
@@ -67,27 +85,41 @@ fi
 
 if [[ ! -f "$ORIG_BIN" ]]; then
 	echo "ERROR: original image not found at $ORIG_BIN." >&2
-	echo "Place the verified Langrisser V PS1 BIN there (see README)." >&2
+	echo "Place the verified $TITLE PS1 BIN there (see README)." >&2
 	exit 1
 fi
 
 log "Verifying original image"
 echo "$ORIG_SHA256  $ORIG_BIN" | sha256sum -c -
 
-log "Ensuring extracted game files"
-mkdir -p "$EXTRACT_DIR"
-for spec in \
-	"/L5/SCEN.DAT:SCEN.DAT" \
-	"/L5/SCEN2.DAT:SCEN2.DAT" \
-	"/L5/SYSTEM.BIN:SYSTEM.BIN" \
-	"/L5/IMG.DAT:IMG.DAT" \
-	"/SLPS_018.19:SLPS_018.19"; do
-	path="${spec%%:*}"
-	name="${spec##*:}"
-	if [[ ! -f "$EXTRACT_DIR/$name" ]]; then
-		"$PYTHON" -m langrisser.iso_mode2 "$ORIG_BIN" extract "$path" "$EXTRACT_DIR/$name"
-	fi
-done
+if [[ "$DISC" == l1-2-ps1-jp ]]; then
+	for game in l1 l2; do
+		root="LANG${game#l}"
+		dest="work/$game/extracted"
+		mkdir -p "$dest"
+		for path in "/$root.EXE" "/$root/"{SCEN,FONT,IMG,MAP,CLASS}.DAT; do
+			"$PYTHON" -m langrisser.iso_mode2 "$ORIG_BIN" extract "$path" "$dest/${path##*/}"
+		done
+		"$PYTHON" -m langrisser.l12_scen --game "$game" --roundtrip --verify-text
+	done
+else
+	log "Ensuring extracted game files"
+	mkdir -p "$EXTRACT_DIR"
+	for spec in \
+		"/L5/SCEN.DAT:SCEN.DAT" \
+		"/L5/SCEN2.DAT:SCEN2.DAT" \
+		"/L5/SYSTEM.BIN:SYSTEM.BIN" \
+		"/L5/IMG.DAT:IMG.DAT" \
+		"/SLPS_018.19:SLPS_018.19"; do
+		path="${spec%%:*}"
+		name="${spec##*:}"
+		if [[ ! -f "$EXTRACT_DIR/$name" ]]; then
+			"$PYTHON" -m langrisser.iso_mode2 "$ORIG_BIN" extract "$path" "$EXTRACT_DIR/$name"
+		fi
+	done
+	log "Running shared no-edit round trip"
+	"$PYTHON" -m langrisser.verify_roundtrip
+fi
 
 lang_suffix() {
 	local lang="$1"
@@ -122,15 +154,12 @@ file_size() {
 	stat -Lc%s "$1"
 }
 
-log "Running shared no-edit round trip"
-"$PYTHON" -m langrisser.verify_roundtrip
-
 rm -rf "$DIST"
 mkdir -p "$DIST"
 
 commit="$(git rev-parse HEAD)"
 {
-	printf 'Langrisser V translation %s\n' "$LABEL"
+	printf '%s translation %s\n' "$TITLE" "$LABEL"
 	printf 'Commit: %s\n' "$commit"
 	if [[ -n "$exact_tag" ]]; then printf 'Tag: %s\n' "$exact_tag"; fi
 	printf '\nOriginal image:\n'
@@ -140,7 +169,7 @@ commit="$(git rev-parse HEAD)"
 } > "$DIST/MANIFEST.txt"
 
 {
-	printf '# Langrisser V (PS1) translation - %s\n' "$LABEL"
+	printf '# %s (PS1) translation - %s\n' "$TITLE" "$LABEL"
 	printf '# commit %s\n' "$commit"
 	if [[ -n "$exact_tag" ]]; then printf '# tag %s\n' "$exact_tag"; fi
 } > "$DIST/SHA256SUMS"
@@ -148,25 +177,38 @@ commit="$(git rev-parse HEAD)"
 metadata=""
 
 for lang in "${LANGS[@]}"; do
-	suffix="$(lang_suffix "$lang")"
-	log "Validating $lang"
-	"$PYTHON" -m langrisser.rewrap --lang "$lang"
-	if [[ "$lang" == "en" ]]; then
-		"$PYTHON" -m langrisser.check_speakers --lang "$lang"
-	fi
-	if [[ "$lang" == "ru" ]]; then
-		"$PYTHON" -m langrisser.validate_terms --lang "$lang" --require-complete --require-speakers --max-plate-chars 10
+	if [[ "$DISC" == l1-2-ps1-jp ]]; then
+		log "Building $TITLE ($LABEL)"
+		ppf="patches/langrisser_1_2_${lang}.ppf"
+		patched_bin="work/build/$DISC/$DISC.$lang.bin"
+		ppf_name="${ppf##*/}"
+		patch_version="${LABEL#l1-2-}"
+		"$PYTHON" -m langrisser.l12_build_ppf --lang "$lang" --orig-bin "$ORIG_BIN" \
+			--patch-version "${patch_version#v}" --work-bin "$patched_bin" --out-ppf "$ppf"
 	else
-		"$PYTHON" -m langrisser.validate_terms --lang "$lang" --require-complete
+		suffix="$(lang_suffix "$lang")"
+		log "Validating $lang"
+		"$PYTHON" -m langrisser.rewrap --lang "$lang"
+		if [[ "$lang" == "en" ]]; then
+			"$PYTHON" -m langrisser.check_speakers --lang "$lang"
+		fi
+		if [[ "$lang" == "ru" ]]; then
+			"$PYTHON" -m langrisser.validate_terms --lang "$lang" --require-complete --require-speakers --max-plate-chars 10
+		else
+			"$PYTHON" -m langrisser.validate_terms --lang "$lang" --require-complete
+		fi
+		"$PYTHON" -m langrisser.validate_translation --lang "$lang"
+
+		log "Building $lang patch (version $VERSION)"
+		"$PYTHON" -m langrisser.build_ppf --lang "$lang" --patch-version "$VERSION"
+
+		ppf="patches/langrisser_v_${suffix}.ppf"
+		patched_bin="work/l5/build/langrisser_v_${suffix}.bin"
+		ppf_name="langrisser_v_${suffix}-${LABEL}.ppf"
 	fi
-	"$PYTHON" -m langrisser.validate_translation --lang "$lang"
-
-	log "Building $lang patch (version $VERSION)"
-	"$PYTHON" -m langrisser.build_ppf --lang "$lang" --patch-version "$VERSION"
-
-	ppf="patches/langrisser_v_${suffix}.ppf"
-	patched_bin="work/l5/build/langrisser_v_${suffix}.bin"
-	ppf_name="langrisser_v_${suffix}-${LABEL}.ppf"
+	log "Replaying PPF against original and comparing with built track"
+	"$PYTHON" -c 'from pathlib import Path; import sys; from langrisser.ppf3 import verify_ppf3; verify_ppf3(*map(Path, sys.argv[1:]))' \
+		"$ORIG_BIN" "$ppf" "$patched_bin"
 	cp "$ppf" "$DIST/$ppf_name"
 	ppf_sha="$(sha256sum "$DIST/$ppf_name" | cut -d' ' -f1)"
 	img_sha="$(sha256sum "$patched_bin" | cut -d' ' -f1)"

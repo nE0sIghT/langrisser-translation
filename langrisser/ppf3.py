@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import mmap
 from pathlib import Path
 
 # PPF3.0 image validation ("blockcheck"): tools read 1024 bytes from the image
@@ -64,6 +65,33 @@ def write_ppf3(
 
     out_path.write_bytes(out)
     return records
+
+
+def verify_ppf3(original: Path, patch: Path, expected: Path) -> None:
+    """Replay our BIN/blockcheck/no-undo PPF3 output without touching the disc."""
+    data = patch.read_bytes()
+    if data[:6] != b"PPF30\x02" or data[56:60] != b"\x00\x01\x00\x00":
+        raise ValueError("unexpected PPF3 header")
+    with original.open("rb") as src, expected.open("rb") as dst, \
+            mmap.mmap(src.fileno(), 0, access=mmap.ACCESS_COPY) as image:
+        pos = 60 + BLOCKCHECK_SIZE
+        if data[60:pos] != image[BLOCKCHECK_OFFSET:BLOCKCHECK_OFFSET + BLOCKCHECK_SIZE]:
+            raise ValueError("PPF3 blockcheck mismatch")
+        while pos < len(data):
+            if pos + 9 > len(data):
+                raise ValueError("truncated PPF3 record")
+            offset = int.from_bytes(data[pos:pos + 8], "little")
+            size = data[pos + 8]
+            pos += 9
+            if not size or offset + size > len(image) or pos + size > len(data):
+                raise ValueError(f"invalid PPF3 record at {pos - 9}")
+            image[offset:offset + size] = data[pos:pos + size]
+            pos += size
+        if len(image) != expected.stat().st_size:
+            raise ValueError("patched track length mismatch")
+        for start in range(0, len(image), COMPARE_BLOCK_SIZE):
+            if image[start:start + COMPARE_BLOCK_SIZE] != dst.read(COMPARE_BLOCK_SIZE):
+                raise ValueError(f"patched track differs in block at {start:#x}")
 
 
 def main() -> None:
