@@ -1,4 +1,4 @@
-# Langrisser I & II (PlayStation): русский перевод, превью 1
+# Langrisser I & II (PlayStation): русский перевод, v4-preview1
 
 Первый публичный тест русского перевода обеих игр на одном диске.
 Перевод сделан с японского оригинала. Патч включает сценарии обеих игр,
@@ -13,7 +13,7 @@
 
 Выберите один способ:
 
-1. **DuckStation:** положите `langrisser_1_2_ru.ppf` рядом с `.cue` и
+1. **DuckStation:** положите `langrisser_1_2_ru-v4-preview1.ppf` рядом с `.cue` и
    переименуйте патч по имени `.cue`. Например, для `Langrisser I & II (Japan).cue`
    это `Langrisser I & II (Japan).ppf`. Включите **Apply Image Patches**
    и запускайте игру через `.cue`.

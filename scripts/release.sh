@@ -11,7 +11,7 @@
 #   scripts/release.sh -v 3                    # versioned build into dist/v3/
 #   scripts/release.sh --lang en -v 3          # build one language
 #   scripts/release.sh --release               # clean tagged release build
-#   scripts/release.sh --disc l1-2-ps1-jp --release -v l1-2-v0.1.0-preview.1
+#   scripts/release.sh --disc l1-2-ps1-jp --release -v v4-preview1
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -47,7 +47,6 @@ case "$DISC" in
 		ORIG_SHA256=fa59077594094e9dd562691280bdc2a1ff06b7f4cffad337cd5f21097c7fdedd
 		if [[ ${#LANGS[@]} -eq 0 ]]; then LANGS=(ru); fi
 		[[ "${LANGS[*]}" == ru ]] || { echo "L1/L2 requires --lang ru" >&2; exit 1; }
-		tag_pattern='l1-2-v*'
 		;;
 	l5-ps1-jp)
 		TITLE="Langrisser V"
@@ -55,19 +54,22 @@ case "$DISC" in
 		ORIG_SHA256="${ORIG_SHA256:-ec9a15e84d82df498fd85b267fb1494547b2074ed34f3257c983f5e67aedd14d}"
 		EXTRACT_DIR="${EXTRACT_DIR:-work/l5/extracted}"
 		if [[ ${#LANGS[@]} -eq 0 ]]; then LANGS=(en ru); fi
-		tag_pattern='v[0-9]*'
 		;;
 	*) echo "unsupported disc: $DISC" >&2; exit 1 ;;
 esac
 
-exact_tag="$(git describe --tags --match "$tag_pattern" --exact-match 2>/dev/null || true)"
+exact_tag="$(git describe --tags --match 'v[0-9]*' --exact-match 2>/dev/null || true)"
 if [[ -z "$VERSION" ]]; then
 	if [[ -n "$exact_tag" ]]; then VERSION="${exact_tag#v}"; else VERSION="dev"; fi
 fi
 if [[ "$VERSION" =~ ^[0-9] ]]; then LABEL="v$VERSION"; else LABEL="$VERSION"; fi
-if [[ "$DISC" == l1-2-ps1-jp && "$LABEL" != l1-2-* ]]; then LABEL="l1-2-$LABEL"; fi
 [[ "$LABEL" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || { echo "invalid version" >&2; exit 1; }
+if [[ "$DISC" == l1-2-ps1-jp && "$LABEL" == dev ]]; then LABEL=l12-dev; fi
 DIST="$DIST_ROOT/$LABEL"
+if [[ -d "$DIST" ]] && ! grep -Fxq "$TITLE translation $LABEL" "$DIST/MANIFEST.txt"; then
+	echo "ERROR: $DIST does not belong to $TITLE $LABEL; choose a different output directory." >&2
+	exit 1
+fi
 
 log() { printf '\n==> %s\n' "$*"; }
 
@@ -181,10 +183,9 @@ for lang in "${LANGS[@]}"; do
 		log "Building $TITLE ($LABEL)"
 		ppf="patches/langrisser_1_2_${lang}.ppf"
 		patched_bin="work/build/$DISC/$DISC.$lang.bin"
-		ppf_name="${ppf##*/}"
-		patch_version="${LABEL#l1-2-}"
+		ppf_name="langrisser_1_2_${lang}-${LABEL}.ppf"
 		"$PYTHON" -m langrisser.l12_build_ppf --lang "$lang" --orig-bin "$ORIG_BIN" \
-			--patch-version "${patch_version#v}" --work-bin "$patched_bin" --out-ppf "$ppf"
+			--patch-version "${LABEL#v}" --work-bin "$patched_bin" --out-ppf "$ppf"
 	else
 		suffix="$(lang_suffix "$lang")"
 		log "Validating $lang"
